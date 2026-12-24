@@ -69,7 +69,10 @@ export function startHeartbeat(): () => void {
       const r = await api<Me>('alive', { active: was });
       if (r.role === 'none') return signedOut();
       const editUntil = r.editUntil ?? null;
-      set({ me: { ...useStore.getState().me, editUntil }, ...(me.editUntil && !editUntil && { panel: null }) });
+      const faces = (m: Me) => m.profiles?.map((p) => p.avatar).join();
+      const newFace = faces(r) !== faces(useStore.getState().me);
+      set({ me: r, ...(me.editUntil && !editUntil && { panel: null }) });
+      if (newFace) await useStore.getState().refresh();
     } catch {
       active ||= was; // offline: try again on the next beat
     }

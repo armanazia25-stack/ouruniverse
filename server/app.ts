@@ -100,7 +100,7 @@ const alive: Route = async (s, ctx) => {
   if (s.kind === 'guest' && s.device_id) await q(db().rpc('mark_visit', { p_day: admin.today(), p_device: s.device_id }));
   // `active` means the person really moved or typed; an open but idle tab lets edit mode run out
   if (s.kind === 'admin' && isEditing(s) && ctx.body.active === true) s.edit_until = await setEditing(s, true);
-  return { role: s.kind, editUntil: isEditing(s) ? s.edit_until : null };
+  return me(s);
 };
 
 const routes: Record<string, Route> = {
