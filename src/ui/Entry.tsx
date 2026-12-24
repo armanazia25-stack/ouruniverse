@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { api, deviceId, type ProfileId } from '../api';
 import { T } from '../i18n';
 import { boot, useStore } from '../store';
-import { DIVE_SECONDS } from '../world/beat';
 import { onSubmit, Secret, Trouble, useTask } from './parts';
 
 export function Gate() {
@@ -13,10 +12,7 @@ export function Gate() {
   const submit = () => run(async () => {
     const { role } = await api<{ role: 'gate' | 'guest' }>('login', { password, device: deviceId() });
     await refresh();
-    set({ phase: 'dive' });
-    setTimeout(() => {
-      if (useStore.getState().phase === 'dive') set({ phase: role === 'guest' ? 'world' : 'choose' });
-    }, DIVE_SECONDS * 1000);
+    set({ phase: role === 'guest' ? 'world' : 'choose' });
   });
 
   return (

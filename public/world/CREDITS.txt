@@ -1,7 +1,15 @@
-Heart, blood vessels, ribs and spine:
-"BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution-Share Alike 2.1 Japan"
-https://lifesciencedb.jp/bp3d/  https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en
-Changed for this site: parts joined, simplified, scaled, coloured and shaded. body/heart.glb and body/cage.glb are shared under the same licence.
+Furniture (from Khronos glTF Sample Assets, https://github.com/KhronosGroup/glTF-Sample-Assets), all changed for this site: simplified, compressed, materials and scale adjusted, labels removed.
+CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+  Sheen Wood Leather Sofa (c) 2024 Darmstadt Graphics Group GmbH, changes by Eric Chadwick, original by Fran Calvente
+  Glam Velvet Sofa (c) 2021 Wayfair
+  Sheen Chair (c) Wayfair
+  Specular Silk Pouf (c) 2023 Wayfair, by Eric Chadwick
+  Lights Punctual Lamp (c) Wayfair
+  Iridescence Lamp (c) 2022 Wayfair
+  Glass Hurricane Candle Holder (c) 2023 Wayfair
+  Diffuse Transmission Plant (c) 2024 Darmstadt Graphics Group GmbH, original by Rico Cilliers
+CC0: Glass Vase Flowers (Eric Chadwick, Rico Cilliers), Diffuse Transmission Teacup (Poly Haven), Antique Camera (UX3D), Boom Box (Microsoft)
+House, light, wood and plaster: made for this site.
 
 People: built with ara3d (MIT) from MakeHuman data (CC0); movement from the CMU Graphics Lab Motion Capture Database.
 Lettering: Literata (SIL Open Font License 1.1).

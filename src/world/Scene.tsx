@@ -6,28 +6,27 @@ import type { Lang } from '../i18n';
 import { useStore } from '../store';
 import { Camera } from './Camera';
 import { Character, type Walker } from './Character';
-import { Cage, Cells, Door, Light, Welcome } from './Hall';
-import { Heart } from './Heart';
-import { PAIR_Z, small, START } from './place';
-import { player, walk } from './player';
+import { House } from './House';
+import { small, WAITING } from './place';
+import { home, player, walk } from './player';
+import { Studio } from './Studio';
 
 const IDS: ProfileId[] = ['alia', 'zangar'];
 
-/** Both people. The one who signed in walks; the other waits near the heart. */
+/** Both people. The one who signed in walks; the other waits by the fire. */
 function Pair() {
   const { me, phase, picked, avatars, set } = useStore();
   const mine = phase === 'world' ? me.profile : null, choosing = phase === 'choose';
-  const walkers = useMemo<Record<ProfileId, Walker>>(() => ({
-    alia: { x: -0.42, z: PAIR_Z, turn: 0.1, pace: 0, air: false, y: null, hidden: false },
-    zangar: { x: 0.42, z: PAIR_Z, turn: -0.1, pace: 0, air: false, y: null, hidden: false },
-  }), []);
+  const walkers = useMemo<Record<ProfileId, Walker>>(() => {
+    const w = (): Walker => ({ x: 0, y: 0, z: 0, turn: 0, pace: 0, air: false, hidden: false });
+    return { alia: w(), zangar: w() };
+  }, []);
 
-  useEffect(() => {
+  useMemo(() => {
+    if (phase === 'world') home();
     for (const id of IDS) {
-      const w = walkers[id];
-      if (phase === 'world') {
-        if (id !== me.profile) Object.assign(w, { x: me.profile ? -START.x : id === 'alia' ? -0.5 : 0.5, z: me.profile ? PAIR_Z : 6, turn: me.profile ? 0.5 : 0, y: null, pace: 0, air: false, hidden: false });
-      } else Object.assign(w, { x: id === 'alia' ? -0.42 : 0.42, z: PAIR_Z, turn: id === 'alia' ? 0.1 : -0.1, y: null, pace: 0, air: false, hidden: false });
+      const side = id === 'alia' ? -1 : 1, inside = phase === 'world';
+      Object.assign(walkers[id], { x: inside ? WAITING.x + (me.profile ? 0 : side * 0.35) : side * 0.42, y: 0, z: inside ? WAITING.z : 0, turn: inside ? 0.25 : -side * 0.1, pace: 0, air: false, hidden: false });
     }
   }, [phase, me.profile, walkers]);
 
@@ -35,9 +34,7 @@ function Pair() {
     if (phase !== 'world') return;
     walk(Math.min(dt, 0.05), IDS.filter((id) => id !== mine).map((id) => walkers[id]));
     if (!mine) return;
-    const w = walkers[mine];
-    w.x = player.at.x; w.z = player.at.z; w.y = player.at.y; w.turn = player.facing; w.air = !player.ground;
-    w.pace = Math.hypot(player.speed.x, player.speed.z); w.hidden = player.far < 0.5;
+    Object.assign(walkers[mine], { x: player.at.x, y: player.at.y, z: player.at.z, turn: player.facing, air: !player.ground, pace: Math.hypot(player.speed.x, player.speed.z), hidden: player.near });
   });
 
   return IDS.map((id) => (
@@ -62,11 +59,16 @@ function Pace() {
   return null;
 }
 
+const FILES = ['home.glb', 'home_light.webp', 'sofa.glb', 'velvet.glb', 'chair.glb', 'plant.glb', 'oak.webp', 'oak_n.webp', 'letters.glb', 'lamp.glb', 'boombox.glb'];
+
 export default function Scene({ lang }: { lang: Lang }) {
+  const world = useStore((s) => s.phase === 'world');
+  // The house is fetched while the person is still typing, so it is there at once after choosing
+  useEffect(() => { const t = setTimeout(() => FILES.forEach((f) => fetch(`/world/home/${f}`).catch(() => {})), 2500); return () => clearTimeout(t); }, []);
   return (
-    <Canvas shadows={!small} dpr={[1, small ? 1.5 : 1.75]} camera={{ fov: 45, near: 0.08, far: 140, position: [0, 2.1, 21.6] }}
-      gl={{ toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1, powerPreference: 'high-performance' }} aria-hidden>
-      <Suspense><Cage /><Door /><Heart /><Cells /><Welcome lang={lang} /><Light /></Suspense>
+    <Canvas dpr={[1, small ? 1.5 : 1.75]} camera={{ fov: 36, near: 0.06, far: 90, position: [0, 1.3, 4.3] }}
+      gl={{ toneMapping: ACESFilmicToneMapping, toneMappingExposure: 0.95, powerPreference: 'high-performance' }} aria-hidden>
+      {world ? <House lang={lang} /> : <Studio />}
       <Pair />
       <Camera />
       <Pace />

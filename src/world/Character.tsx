@@ -1,12 +1,13 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
-import { type AnimationAction, AnimationMixer, CanvasTexture, type Group, type Mesh, SRGBColorSpace } from 'three';
+import { type AnimationAction, AnimationMixer, CanvasTexture, type Group, type Mesh, type MeshStandardMaterial, SRGBColorSpace } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { ProfileId } from '../api';
 import { useModel } from './models';
+import { shade } from './Studio';
 
 /** Where a person is and what they are doing. Changed every frame from outside. */
-export interface Walker { x: number; z: number; y: number | null; turn: number; pace: number; air: boolean; hidden: boolean }
+export interface Walker { x: number; y: number; z: number; turn: number; pace: number; air: boolean; hidden: boolean }
 
 interface Props { id: ProfileId; walker: Walker; name?: string; photo?: string; greeting: boolean; onPick?: () => void }
 
@@ -26,8 +27,10 @@ function useTag(name?: string, photo?: string) {
         x.save(); x.beginPath(); x.arc(256, 88, 80, 0, 7); x.clip(); x.drawImage(img, 176, 8, 160, 160); x.restore();
         x.lineWidth = 5; x.strokeStyle = '#fff6ea'; x.beginPath(); x.arc(256, 88, 80, 0, 7); x.stroke();
       }
-      x.font = '600 50px "Golos Text Variable", sans-serif'; x.textAlign = 'center'; x.shadowColor = 'rgba(0,0,0,.75)'; x.shadowBlur = 12;
-      x.fillStyle = '#fff6ea'; x.fillText(name, 256, 228, 500);
+      x.font = '600 50px "Golos Text Variable", sans-serif'; x.textAlign = 'center';
+      const wide = Math.min(470, x.measureText(name).width) + 40;
+      x.fillStyle = 'rgba(255,253,251,.92)'; x.beginPath(); x.roundRect(256 - wide / 2, 180, wide, 70, 18); x.fill();
+      x.fillStyle = '#2a2430'; x.fillText(name, 256, 232, 470);
       tag.t.needsUpdate = true;
     };
     draw();
@@ -41,7 +44,7 @@ export function Character({ id, walker, name, photo, greeting, onPick }: Props) 
   const gltf = useModel(`people/${id}`);
   const { body, mixer, acts } = useMemo(() => {
     const body = clone(gltf.scene) as Group, mixer = new AnimationMixer(body);
-    body.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } });
+    body.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.frustumCulled = false; const mat = m.material as MeshStandardMaterial; if (mat.alphaTest > 0) { mat.alphaToCoverage = true; mat.alphaTest = 0.35; } if (/trousers/.test(mat.name)) { mat.polygonOffset = true; mat.polygonOffsetFactor = -3; mat.polygonOffsetUnits = -40; } } });
     const acts: Record<string, AnimationAction> = {};
     for (const clip of gltf.animations) { const a = mixer.clipAction(clip); a.play(); a.setEffectiveWeight(clip.name === 'idle' ? 1 : 0); acts[clip.name] = a; }
     mixer.setTime(id === 'alia' ? 0 : 1.3);
@@ -54,7 +57,7 @@ export function Character({ id, walker, name, photo, greeting, onPick }: Props) 
   useFrame((_, dt) => {
     const w = walker, r = root.current;
     if (!r) return;
-    r.position.set(w.x, w.y ?? 0, w.z); r.rotation.y = w.turn; r.visible = !w.hidden;
+    r.position.set(w.x, w.y, w.z); r.rotation.y = w.turn; r.visible = !w.hidden;
     const run = Math.min(1, Math.max(0, (w.pace - 2.8) / 1.8)), go = Math.min(1, w.pace / 1.1);
     const want: Record<string, number> = { idle: 1 - go, walk: go * (1 - run), run: go * run, wave: 0 };
     if (greeting && acts.wave) { want.wave = 1; want.idle = 0; }
@@ -72,6 +75,7 @@ export function Character({ id, walker, name, photo, greeting, onPick }: Props) 
     <group ref={root} onClick={onPick && ((e) => { e.stopPropagation(); onPick(); })}
       onPointerOver={onPick && (() => { document.body.style.cursor = 'pointer'; })} onPointerOut={onPick && (() => { document.body.style.cursor = ''; })}>
       <primitive object={body} />
+      <mesh rotation-x={-Math.PI / 2} position-y={0.024} renderOrder={1}><planeGeometry args={[0.86, 0.86]} /><meshBasicMaterial map={shade()} transparent depthWrite={false} toneMapped={false} /></mesh>
       {name && <sprite position-y={photo ? 2.14 : 1.98} scale={[0.9, 0.45, 1]}><spriteMaterial map={tag} transparent depthWrite={false} fog={false} toneMapped={false} /></sprite>}
     </group>
   );

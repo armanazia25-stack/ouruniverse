@@ -1,15 +1,17 @@
 import { create } from 'zustand';
 import { api, ApiError, type Me, type ProfileId } from './api';
 
-/** gate: password, dive: flight through the heart, choose: pick a character, world: inside */
-export type Phase = 'loading' | 'broken' | 'gate' | 'dive' | 'choose' | 'world';
+/** gate: password, choose: pick a character, world: inside the house */
+export type Phase = 'loading' | 'broken' | 'gate' | 'choose' | 'world';
 
 interface State {
   phase: Phase;
   me: Me;
   picked: ProfileId | null;
   avatars: Partial<Record<ProfileId, string>>;
-  panel: 'edit' | 'control' | null;
+  panel: 'edit' | 'control' | 'year' | null;
+  /** The storey the person is on; 0 is the living room. */
+  storey: number;
   set: (s: Partial<State>) => void;
   refresh: () => Promise<Me>;
   signedOut: () => void;
@@ -21,6 +23,7 @@ export const useStore = create<State>((set, get) => ({
   picked: null,
   avatars: {},
   panel: null,
+  storey: 0,
   set,
   refresh: async () => {
     const me = await api<Me>('me');
@@ -35,7 +38,7 @@ export const useStore = create<State>((set, get) => ({
     }
     return me;
   },
-  signedOut: () => set({ phase: 'gate', me: { role: 'none' }, picked: null, panel: null, avatars: {} }),
+  signedOut: () => set({ phase: 'gate', me: { role: 'none' }, picked: null, panel: null, storey: 0, avatars: {} }),
 }));
 
 export async function boot(): Promise<void> {
@@ -71,7 +74,7 @@ export function startHeartbeat(): () => void {
       const editUntil = r.editUntil ?? null;
       const faces = (m: Me) => m.profiles?.map((p) => p.avatar).join();
       const newFace = faces(r) !== faces(useStore.getState().me);
-      set({ me: r, ...(me.editUntil && !editUntil && { panel: null }) });
+      set({ me: r, ...(me.editUntil && !editUntil && { panel: useStore.getState().panel === 'year' ? 'year' : null }) });
       if (newFace) await useStore.getState().refresh();
     } catch {
       active ||= was; // offline: try again on the next beat
