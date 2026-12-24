@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { leaveIfSignedOut } from '../store';
+import { T } from '../i18n';
 import { explain } from '../text';
 
 /** Runs one request at a time and keeps its error text. */
@@ -29,7 +30,7 @@ export function Secret({ label, value, onChange, autoFocus, numeric, autoComplet
           inputMode={numeric ? 'numeric' : undefined} maxLength={numeric ? 8 : 100} autoCapitalize="off" spellCheck={false}
           onChange={(e) => onChange(numeric ? e.target.value.replace(/\D/g, '') : e.target.value)}
         />
-        <button type="button" className="peek" aria-pressed={open} onClick={() => setOpen(!open)}>{open ? 'Жасыру' : 'Көрсету'}</button>
+        <button type="button" className="peek" aria-pressed={open} onClick={() => setOpen(!open)}>{open ? T('Жасыру') : T('Көрсету')}</button>
       </span>
     </label>
   );
@@ -44,7 +45,7 @@ export function Dialog({ title, onClose, wide, children }: { title: string; onCl
     <dialog ref={ref} className={wide ? 'panel wide' : 'panel'} aria-label={title} onClose={onClose}
       onPointerDown={(e) => { if (e.target === ref.current) ref.current?.close(); }}>
       <div className="inside">
-        <header><h2>{title}</h2><button className="x" onClick={() => ref.current?.close()} aria-label="Жабу">✕</button></header>
+        <header><h2>{title}</h2><button className="x" onClick={() => ref.current?.close()} aria-label={T('Жабу')}>✕</button></header>
         {children}
       </div>
     </dialog>

@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { api, type Me } from '../api';
+import { T } from '../i18n';
 import { useStore } from '../store';
 import { Dialog, onSubmit, Secret, Trouble, useTask } from './parts';
+import { Touch } from './Touch';
 
 const Control = lazy(() => import('./Control'));
 
@@ -26,11 +28,11 @@ function EditSwitch({ editing }: { editing: boolean }) {
     set({ me: { ...useStore.getState().me, editUntil: editUntil ?? null }, panel: null });
   });
   return (
-    <Dialog title={editing ? 'Өңдеуді өшіру' : 'Өңдеуді қосу'} onClose={() => set({ panel: null })}>
+    <Dialog title={editing ? T('Өңдеуді өшіру') : T('Өңдеуді қосу')} onClose={() => set({ panel: null })}>
       <form onSubmit={onSubmit(submit)}>
-        <p className="hint">{editing ? 'Өшіру үшін өңдеу паролін қайта енгіз.' : '15 минут ештеңе істемесең, режим өздігінен өшеді.'}</p>
-        <Secret label="Өңдеу паролі" value={password} onChange={setPassword} autoFocus />
-        <button className="block" disabled={busy || !password.trim()}>{editing ? 'Өшіру' : 'Қосу'}</button>
+        <p className="hint">{editing ? T('Өшіру үшін өңдеу паролін қайта енгіз.') : T('15 минут ештеңе істемесең, режим өздігінен өшеді.')}</p>
+        <Secret label={T('Өңдеу паролі')} value={password} onChange={setPassword} autoFocus />
+        <button className="main" disabled={busy || !password.trim()}>{editing ? T('Өшіру') : T('Қосу')}</button>
         <Trouble text={error} />
       </form>
     </Dialog>
@@ -48,24 +50,25 @@ export function World() {
     <>
       <header className="bar">
         <p className="me">
-          <strong>{admin ? mine?.name : 'Қонақ'}</strong>
-          {admin && other && <span>{here ? `${other.name} де осында` : other.lastSeen ? `${other.name} соңғы рет ${ago(other.lastSeen)}` : `${other.name} әлі кірген жоқ`}</span>}
+          <strong>{admin ? mine?.name : T('Қонақ')}</strong>
+          {admin && other && <span>{here ? T('{0} де осында', other.name) : other.lastSeen ? ago(other.name, other.lastSeen) : T('{0} әлі кірген жоқ', other.name)}</span>}
         </p>
         <nav>
-          {admin && <button className={editing ? 'chip on' : 'chip'} aria-pressed={editing} onClick={() => set({ panel: 'edit' })}>{editing ? 'Өңдеу қосулы' : 'Өңдеу'}</button>}
-          {admin && editing && <button className="chip" onClick={() => set({ panel: 'control' })}>Басқару бөлмесі</button>}
-          <button className="chip" onClick={() => api('logout', {}).then(signedOut, signedOut)}>Шығу</button>
+          {admin && <button className={editing ? 'chip on' : 'chip'} aria-pressed={editing} onClick={() => set({ panel: 'edit' })}>{editing ? T('Өңдеу қосулы') : T('Өңдеу')}</button>}
+          {admin && editing && <button className="chip" onClick={() => set({ panel: 'control' })}>{T('Басқару бөлмесі')}</button>}
+          <button className="chip" onClick={() => api('logout', {}).then(signedOut, signedOut)}>{T('Шығу')}</button>
         </nav>
       </header>
+      <Touch />
       {panel === 'edit' && <EditSwitch editing={editing} />}
       {panel === 'control' && editing && <Suspense><Control /></Suspense>}
     </>
   );
 }
 
-function ago(iso: string): string {
+function ago(name: string, iso: string): string {
   const min = Math.max(1, Math.round((Date.now() - Date.parse(iso)) / 60_000));
-  if (min < 60) return `${min} минут бұрын кірді`;
-  if (min < 1440) return `${Math.round(min / 60)} сағат бұрын кірді`;
-  return `${Math.round(min / 1440)} күн бұрын кірді`;
+  if (min < 60) return T('{0} соңғы рет {1} минут бұрын кірді', name, min);
+  if (min < 1440) return T('{0} соңғы рет {1} сағат бұрын кірді', name, Math.round(min / 60));
+  return T('{0} соңғы рет {1} күн бұрын кірді', name, Math.round(min / 1440));
 }

@@ -175,7 +175,10 @@ test('files: arrive unchanged, and follow the rights of what they belong to', as
 
 test('guests: see only what is open, change nothing, never the control room', async () => {
   assert.equal((await new Browser().login(GUEST)).error, 'wrong_password');
-  assert.equal((await zangar.post('admin/guests', { enabled: true })).error, 'guest_password_missing');
+  const visitor = new Browser(); await visitor.login(MAIN);
+  assert.equal((await visitor.get('me')).guestsOpen, false);
+  assert.equal((await visitor.post('guest')).error, 'guests_closed');
+  assert.equal((await new Browser().post('guest')).status, 401);
   assert.equal((await zangar.post('admin/passwords', { which: 'guest', current: 'nope', next: GUEST })).error, 'wrong_password');
   assert.equal((await zangar.post('admin/passwords', { which: 'guest', current: EDIT, next: MAIN })).error, 'password_in_use');
   assert.equal((await zangar.post('admin/passwords', { which: 'guest', current: EDIT, next: GUEST })).ok, true);
@@ -198,10 +201,16 @@ test('guests: see only what is open, change nothing, never the control room', as
     'admin/passwords', 'admin/character', 'admin/close', 'edit', 'pin']) assert.equal((await g.post(p, { password: EDIT })).status, 403, p);
   for (const p of ['admin', 'trash']) assert.equal((await g.get(p)).status, 403, p);
 
+  // The first password is enough for a guest: no PIN, and the same narrow view
+  assert.equal((await visitor.post('guest')).role, 'guest');
+  assert.ok(!JSON.stringify(await visitor.get('items')).includes('closed-title'));
+  assert.equal((await visitor.post('enter', { profile: 'alia', pin: '1111' })).status, 401);
+  await visitor.post('logout');
+
   const s = await zangar.get('admin');
-  assert.deepEqual([s.visits.now, s.visits.today, s.visits.total], [1, 1, 1]);
+  assert.deepEqual([s.visits.now, s.visits.today, s.visits.total], [1, 2, 2]);
   await g.login(GUEST);
-  assert.equal((await zangar.get('admin')).visits.today, 1, 'the same device counts once');
+  assert.equal((await zangar.get('admin')).visits.today, 2, 'the same device counts once');
   assert.deepEqual(s.open.items.map((i: any) => i.id).sort(), [open.id, inClosedRoom.id].sort());
   await zangar.post('admin/close', { table: 'items', id: open.id });
   assert.equal((await g.get('items')).items.length, 0);

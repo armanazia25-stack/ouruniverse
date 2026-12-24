@@ -1,20 +1,21 @@
 import { useEffect, useState } from 'react';
 import { api, type Me, type Profile } from '../api';
+import { T } from '../i18n';
 import { useStore } from '../store';
 import { explain } from '../text';
 import { upload } from '../upload';
-import { LOOKS } from '../world/Character';
 import { Crop } from './Crop';
 import { Dialog, onSubmit, Secret, Trouble, useTask } from './parts';
+import { Speaker } from './Speaker';
 
 interface State {
-  guest: { enabled: boolean; hasPassword: boolean };
+  guest: { enabled: boolean };
   visits: { now: number; today: number; total: number; days: { day: string; count: number }[] };
   open: { items: { id: string; title: string; owner: string }[]; rooms: { id: string; title: string; owner: string }[] };
   storageReady: boolean;
 }
 
-const TABS = { guests: 'Қонақтар', people: 'Кейіпкерлер', passwords: 'Парольдер' } as const;
+const TABS = { guests: 'Қонақтар', people: 'Кейіпкерлер', music: 'Музыка', passwords: 'Парольдер' } as const;
 
 export default function Control() {
   const { set } = useStore();
@@ -24,15 +25,16 @@ export default function Control() {
   const load = () => api<State>('admin').then((s) => { setState(s); setError(''); }, (e) => setError(explain(e)));
   useEffect(() => { load(); const t = setInterval(load, 30_000); return () => clearInterval(t); }, []);
   return (
-    <Dialog title="Басқару бөлмесі" wide onClose={() => set({ panel: null })}>
-      <div className="tabs" role="group" aria-label="Бөлімдер">
+    <Dialog title={T('Басқару бөлмесі')} wide onClose={() => set({ panel: null })}>
+      <div className="tabs" role="group" aria-label={T('Бөлімдер')}>
         {Object.entries(TABS).map(([id, name]) => (
-          <button key={id} aria-pressed={tab === id} onClick={() => setTab(id as keyof typeof TABS)}>{name}</button>
+          <button key={id} aria-pressed={tab === id} onClick={() => setTab(id as keyof typeof TABS)}>{T(name)}</button>
         ))}
       </div>
       <Trouble text={error} />
       {state && tab === 'guests' && <Guests state={state} reload={load} />}
       {state && tab === 'people' && <People storageReady={state.storageReady} />}
+      {tab === 'music' && <Speaker />}
       {state && tab === 'passwords' && <Passwords reload={load} />}
     </Dialog>
   );
@@ -45,24 +47,24 @@ function Guests({ state, reload }: { state: State; reload: () => Promise<void> }
   return (
     <>
       <dl className="counts">
-        <div><dt>Қазір осында</dt><dd>{visits.now}</dd></div>
-        <div><dt>Бүгін</dt><dd>{visits.today}</dd></div>
-        <div><dt>Барлығы</dt><dd>{visits.total}</dd></div>
+        <div><dt>{T('Қазір осында')}</dt><dd>{visits.now}</dd></div>
+        <div><dt>{T('Бүгін')}</dt><dd>{visits.today}</dd></div>
+        <div><dt>{T('Барлығы')}</dt><dd>{visits.total}</dd></div>
       </dl>
-      <p className="hint">Сан қонақтың құрылғысы бойынша есептеледі.</p>
+      <p className="hint">{T('Сан қонақтың құрылғысы бойынша есептеледі.')}</p>
       <div className="line">
-        <p>{guest.enabled ? 'Қонақтар кіре алады.' : guest.hasPassword ? 'Қонақтарға есік жабық.' : 'Қонақ паролі әлі қойылмаған. Оны «Парольдер» бөлімінен қой.'}</p>
-        <button className="chip" disabled={busy || (!guest.enabled && !guest.hasPassword)}
+        <p>{T(guest.enabled ? 'Қонақ режимі қосулы: бірінші парольді білген адам PIN-сіз кіреді.' : 'Қонақ режимі өшірулі.')}</p>
+        <button className="chip" disabled={busy}
           onClick={() => run(async () => { await api('admin/guests', { enabled: !guest.enabled }); await reload(); })}>
-          {guest.enabled ? 'Есікті жабу' : 'Есікті ашу'}
+          {T(guest.enabled ? 'Өшіру' : 'Қосу')}
         </button>
       </div>
-      <h3>Қонаққа ашық заттар</h3>
-      {list.length === 0 && <p className="hint">Әзірге ештеңе ашылмаған, қонақ тек әлемнің өзін көреді.</p>}
+      <h3>{T('Қонаққа ашық заттар')}</h3>
+      {list.length === 0 && <p className="hint">{T('Әзірге ештеңе ашылмаған, қонақ тек әлемнің өзін көреді.')}</p>}
       <ul className="open">
         {list.map((i) => (
-          <li key={i.id}><span>{i.title || 'Атаусыз'}</span>
-            <button className="chip" disabled={busy} onClick={() => run(async () => { await api('admin/close', { table: i.table, id: i.id }); await reload(); })}>Жабу</button>
+          <li key={i.id}><span>{i.title || T('Атаусыз')}</span>
+            <button className="chip" disabled={busy} onClick={() => run(async () => { await api('admin/close', { table: i.table, id: i.id }); await reload(); })}>{T('Жабу')}</button>
           </li>
         ))}
       </ul>
@@ -71,11 +73,8 @@ function Guests({ state, reload }: { state: State; reload: () => Promise<void> }
   );
 }
 
-const COLOURS = { hair: 'Шаш', skin: 'Тері', top: 'Үсті', bottom: 'Асты' } as const;
-
 function Person({ p, storageReady }: { p: Profile; storageReady: boolean }) {
   const [name, setName] = useState(p.name);
-  const [look, setLook] = useState({ ...LOOKS[p.id], ...p.look });
   const [photo, setPhoto] = useState<File | null>(null);
   const [note, setNote] = useState('');
   const { busy, error, run } = useTask();
@@ -83,32 +82,27 @@ function Person({ p, storageReady }: { p: Profile; storageReady: boolean }) {
     setNote('');
     await api<Me>('admin/character', { id: p.id, ...body });
     await useStore.getState().refresh();
-    setNote('Сақталды');
+    setNote(T('Сақталды'));
   });
   return (
-    <form className="person" onSubmit={onSubmit(() => save({ name, look }))}>
-      <label className="field"><span>Есімі</span><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
-      <div className="colours">
-        {Object.entries(COLOURS).map(([k, label]) => (
-          <label key={k}><input type="color" value={look[k as keyof typeof COLOURS]} onChange={(e) => setLook({ ...look, [k]: e.target.value })} />{label}</label>
-        ))}
-      </div>
+    <form className="person" onSubmit={onSubmit(() => save({ name }))}>
+      <label className="field"><span>{T('Есімі')}</span><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
       {storageReady ? (
         <div className="line">
-          <label className="chip file">{p.avatar ? 'Фотоны ауыстыру' : 'Бетіне фото қою'}
+          <label className="chip file">{p.avatar ? T('Фотоны ауыстыру') : T('Фото қою')}
             <input type="file" accept="image/*" onChange={(e) => { setPhoto(e.target.files?.[0] ?? null); e.target.value = ''; }} />
           </label>
-          {p.avatar && <button type="button" className="chip" disabled={busy} onClick={() => save({ avatar: null })}>Фотоны алу</button>}
+          {p.avatar && <button type="button" className="chip" disabled={busy} onClick={() => save({ avatar: null })}>{T('Фотоны алу')}</button>}
         </div>
-      ) : <p className="hint">Фото қою үшін алдымен файл қоймасын қосу керек.</p>}
+      ) : <p className="hint">{T('Фото қою үшін алдымен файл қоймасын қосу керек.')}</p>}
       {photo && <Crop file={photo} onCancel={() => setPhoto(null)} onDone={(blob) => run(async () => {
         setNote('');
         const avatar = await upload(blob, `${p.id}.jpg`, () => {});
         await api('admin/character', { id: p.id, avatar });
         await useStore.getState().refresh();
-        setPhoto(null); setNote('Сақталды');
+        setPhoto(null); setNote(T('Сақталды'));
       })} busy={busy} />}
-      <button className="block" disabled={busy || !name.trim()}>Сақтау</button>
+      <button className="main" disabled={busy || !name.trim()}>{T('Сақтау')}</button>
       <p className="saved" role="status">{note}</p>
       <Trouble text={error} />
     </form>
@@ -123,11 +117,10 @@ function People({ storageReady }: { storageReady: boolean }) {
 const DOORS = {
   main: ['Кіру паролі', 'Ауыстырсаң, басқа құрылғылардың бәрі шығарылады.'],
   edit: ['Өңдеу паролі', 'Ауыстырсаң, басқа құрылғыларда өңдеу өшеді.'],
-  guest: ['Қонақ паролі', 'Ауыстырсаң, кіріп тұрған қонақтар шығарылады.'],
 } as const;
 
 function Passwords({ reload }: { reload: () => Promise<void> }) {
-  const [which, setWhich] = useState<keyof typeof DOORS>('guest');
+  const [which, setWhich] = useState<keyof typeof DOORS>('main');
   const [next, setNext] = useState(''), [current, setCurrent] = useState('');
   const [note, setNote] = useState('');
   const { busy, error, run } = useTask();
@@ -136,20 +129,20 @@ function Passwords({ reload }: { reload: () => Promise<void> }) {
       <form onSubmit={onSubmit(() => run(async () => {
         setNote('');
         await api('admin/passwords', { which, next, current });
-        setNext(''); setCurrent(''); setNote(`${DOORS[which][0]} ауыстырылды`);
+        setNext(''); setCurrent(''); setNote(T('Пароль ауыстырылды'));
         await reload();
       }))}>
-        <fieldset className="doors"><legend>Қай пароль?</legend>
+        <fieldset className="doors"><legend>{T('Қай пароль?')}</legend>
           {Object.entries(DOORS).map(([id, [name]]) => (
-            <label key={id}><input type="radio" name="door" checked={which === id} onChange={() => { setWhich(id as keyof typeof DOORS); setNote(''); }} />{name}</label>
+            <label key={id}><input type="radio" name="door" checked={which === id} onChange={() => { setWhich(id as keyof typeof DOORS); setNote(''); }} />{T(name)}</label>
           ))}
         </fieldset>
-        <p className="hint">{DOORS[which][1]}</p>
+        <p className="hint">{T(DOORS[which][1])}</p>
         <div className="row">
-          <Secret label="Жаңа пароль" value={next} onChange={setNext} autoComplete="new-password" />
-          <Secret label="Қазіргі өңдеу паролі" value={current} onChange={setCurrent} />
+          <Secret label={T('Жаңа пароль')} value={next} onChange={setNext} autoComplete="new-password" />
+          <Secret label={T('Қазіргі өңдеу паролі')} value={current} onChange={setCurrent} />
         </div>
-        <button className="block" disabled={busy || next.trim().length < 6 || !current.trim()}>Ауыстыру</button>
+        <button className="main" disabled={busy || next.trim().length < 6 || !current.trim()}>{T('Ауыстыру')}</button>
         <p className="saved" role="status">{note}</p>
         <Trouble text={error} />
       </form>
@@ -165,14 +158,14 @@ function Pin() {
     <form onSubmit={onSubmit(() => run(async () => {
       setNote('');
       await api('pin', { current, next });
-      setCurrent(''); setNext(''); setNote('PIN ауыстырылды');
+      setCurrent(''); setNext(''); setNote(T('PIN ауыстырылды'));
     }))}>
-      <h3>Менің PIN-ім</h3>
+      <h3>{T('Менің PIN-ім')}</h3>
       <div className="row">
-        <Secret label="Қазіргі PIN" value={current} onChange={setCurrent} numeric />
-        <Secret label="Жаңа PIN" value={next} onChange={setNext} numeric autoComplete="new-password" />
+        <Secret label={T('Қазіргі PIN')} value={current} onChange={setCurrent} numeric />
+        <Secret label={T('Жаңа PIN')} value={next} onChange={setNext} numeric autoComplete="new-password" />
       </div>
-      <button className="block" disabled={busy || current.length < 4 || next.length < 4}>PIN-ді ауыстыру</button>
+      <button className="main" disabled={busy || current.length < 4 || next.length < 4}>{T('PIN-ді ауыстыру')}</button>
       <p className="saved" role="status">{note}</p>
       <Trouble text={error} />
     </form>

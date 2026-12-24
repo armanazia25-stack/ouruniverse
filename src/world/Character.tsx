@@ -1,111 +1,78 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { type Group, SRGBColorSpace, type Texture, TextureLoader } from 'three';
-import type { Look, ProfileId } from '../api';
-import { type Block, build } from './voxels';
+import { useEffect, useMemo, useRef } from 'react';
+import { type AnimationAction, AnimationMixer, CanvasTexture, type Group, type Mesh, SRGBColorSpace } from 'three';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { ProfileId } from '../api';
+import { useModel } from './models';
 
-export const LOOKS: Record<ProfileId, Required<Look>> = {
-  alia: { hair: '#5b382a', skin: '#f2c6a5', top: '#f0647f', bottom: '#fff0ea' },
-  zangar: { hair: '#3a2f36', skin: '#e3b08a', top: '#2f9c9c', bottom: '#3f4c7a' },
-};
+/** Where a person is and what they are doing. Changed every frame from outside. */
+export interface Walker { x: number; z: number; y: number | null; turn: number; pace: number; air: boolean; hidden: boolean }
 
-function parts(id: ProfileId, l: Required<Look>, photo: boolean) {
-  const head: Block[] = [{ at: [0, 0.25, 0], size: [0.5, 0.5, 0.5], color: l.skin }];
-  const hair = (at: Block['at'], size: Block['size']) => head.push({ at, size, color: l.hair });
-  hair([0, 0.53, 0], [0.56, 0.1, 0.56]);
-  hair([0, 0.32, -0.27], [0.56, 0.44, 0.06]);
-  if (id === 'alia') {
-    hair([0, 0.02, -0.29], [0.52, 0.72, 0.1]);
-    hair([-0.27, 0.2, -0.05], [0.06, 0.62, 0.42]);
-    hair([0.27, 0.2, -0.05], [0.06, 0.62, 0.42]);
-    head.push({ at: [0.24, 0.55, 0.14], size: [0.16, 0.14, 0.16], color: '#ffd166' });
-  } else {
-    hair([-0.27, 0.4, -0.05], [0.06, 0.26, 0.44]);
-    hair([0.27, 0.4, -0.05], [0.06, 0.26, 0.44]);
-  }
-  if (!photo) {
-    hair([0, 0.46, 0.265], [0.52, 0.09, 0.04]);
-    for (const x of [-0.12, 0.12]) {
-      head.push({ at: [x, 0.25, 0.255], size: [0.08, 0.1, 0.02], color: '#2a1d2e' });
-      head.push({ at: [x * 1.4, 0.15, 0.253], size: [0.08, 0.05, 0.02], color: '#ee9a8d' });
-    }
-    head.push({ at: [0, 0.09, 0.255], size: [0.12, 0.03, 0.02], color: '#b8564f' });
-    for (const x of [-0.075, 0.075]) head.push({ at: [x, 0.115, 0.255], size: [0.03, 0.03, 0.02], color: '#b8564f' });
-  }
-  const arm: Block[] = [
-    { at: [0, -0.2, 0], size: [0.18, 0.44, 0.22], color: l.top },
-    { at: [0, -0.5, 0], size: [0.17, 0.18, 0.2], color: l.skin },
-  ];
-  const body: Block[] = [{ at: [0, 0.98, 0], size: [0.5, 0.64, 0.28], color: l.top }];
-  if (id === 'alia') {
-    body.push({ at: [0, 0.6, 0], size: [0.6, 0.2, 0.4], color: l.top }, { at: [0, 0.46, 0], size: [0.68, 0.1, 0.48], color: l.bottom });
-    for (const x of [-0.12, 0.12]) body.push({ at: [x, 0.22, 0], size: [0.18, 0.4, 0.2], color: l.skin }, { at: [x, 0.05, 0.03], size: [0.2, 0.1, 0.28], color: l.bottom });
-  } else {
-    body.push({ at: [0, 1.24, 0.12], size: [0.28, 0.1, 0.1], color: '#f4efe6' });
-    for (const x of [-0.13, 0.13]) body.push({ at: [x, 0.36, 0], size: [0.23, 0.6, 0.26], color: l.bottom }, { at: [x, 0.06, 0.03], size: [0.24, 0.12, 0.34], color: '#f4efe6' });
-  }
-  return { head: build(head), body: build(body), arm: build(arm) };
-}
+interface Props { id: ProfileId; walker: Walker; name?: string; photo?: string; greeting: boolean; onPick?: () => void }
 
-/** Square photo for the face; until it arrives (or if it fails) the drawn face is used. */
-function usePhoto(url?: string): Texture | null {
-  const [tex, setTex] = useState<Texture | null>(null);
+/** Name, and the photo when there is one, floating above the other person. */
+function useTag(name?: string, photo?: string) {
+  const tag = useMemo(() => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+    const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
+    return { c, t };
+  }, []);
   useEffect(() => {
-    setTex(null);
-    if (!url) return;
-    let live = true, made: Texture | null = null;
-    new TextureLoader().load(url, (t) => {
-      if (!live) return t.dispose();
-      t.colorSpace = SRGBColorSpace;
-      setTex(made = t);
-    }, undefined, () => {});
-    return () => { live = false; made?.dispose(); };
-  }, [url]);
-  return tex;
+    if (!name) return;
+    let live = true;
+    const draw = (img?: HTMLImageElement) => {
+      const x = tag.c.getContext('2d')!; x.clearRect(0, 0, 512, 256);
+      if (img) {
+        x.save(); x.beginPath(); x.arc(256, 88, 80, 0, 7); x.clip(); x.drawImage(img, 176, 8, 160, 160); x.restore();
+        x.lineWidth = 5; x.strokeStyle = '#fff6ea'; x.beginPath(); x.arc(256, 88, 80, 0, 7); x.stroke();
+      }
+      x.font = '600 50px "Golos Text Variable", sans-serif'; x.textAlign = 'center'; x.shadowColor = 'rgba(0,0,0,.75)'; x.shadowBlur = 12;
+      x.fillStyle = '#fff6ea'; x.fillText(name, 256, 228, 500);
+      tag.t.needsUpdate = true;
+    };
+    draw();
+    if (photo) { const img = new Image(); img.crossOrigin = 'anonymous'; img.onload = () => live && draw(img); img.src = photo; }
+    return () => { live = false; };
+  }, [name, photo, tag]);
+  return tag.t;
 }
 
-interface Props {
-  id: ProfileId; look: Look; photo?: string; position: [number, number, number]; turn: number;
-  greeting: boolean; onPick?: () => void;
-}
+export function Character({ id, walker, name, photo, greeting, onPick }: Props) {
+  const gltf = useModel(`people/${id}`);
+  const { body, mixer, acts } = useMemo(() => {
+    const body = clone(gltf.scene) as Group, mixer = new AnimationMixer(body);
+    body.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } });
+    const acts: Record<string, AnimationAction> = {};
+    for (const clip of gltf.animations) { const a = mixer.clipAction(clip); a.play(); a.setEffectiveWeight(clip.name === 'idle' ? 1 : 0); acts[clip.name] = a; }
+    mixer.setTime(id === 'alia' ? 0 : 1.3);
+    return { body, mixer, acts };
+  }, [gltf, id]);
+  useEffect(() => () => { mixer.stopAllAction(); }, [mixer]);
+  const root = useRef<Group>(null), weight = useRef<Record<string, number>>({ idle: 1 });
+  const tag = useTag(name, photo);
 
-export function Character({ id, look, photo, position, turn, greeting, onPick }: Props) {
-  const face = usePhoto(photo);
-  const l = useMemo(() => ({ ...LOOKS[id], ...look }), [id, look]);
-  const g = useMemo(() => parts(id, l, !!face), [id, l, face]);
-  useEffect(() => () => { g.head.dispose(); g.body.dispose(); g.arm.dispose(); }, [g]);
-  const root = useRef<Group>(null), head = useRef<Group>(null), left = useRef<Group>(null), right = useRef<Group>(null);
-  const wave = useRef(0);
-
-  useFrame(({ clock }, dt) => {
-    const t = clock.elapsedTime + (id === 'alia' ? 0 : 1.7);
-    wave.current += ((greeting ? 1 : 0) - wave.current) * Math.min(1, dt * 7);
-    const w = wave.current;
-    if (root.current) root.current.position.y = position[1] + Math.abs(Math.sin(t * 5)) * 0.1 * w;
-    if (head.current) { head.current.rotation.y = Math.sin(t * 0.6) * 0.18 * (1 - w); head.current.position.y = 1.3 + Math.sin(t * 1.8) * 0.012; }
-    if (left.current) left.current.rotation.set(Math.sin(t * 1.4) * 0.06, 0, -0.06);
-    if (right.current) right.current.rotation.set(-Math.sin(t * 1.4) * 0.06, 0, 0.06 + w * (2.5 + Math.sin(t * 9) * 0.3));
+  useFrame((_, dt) => {
+    const w = walker, r = root.current;
+    if (!r) return;
+    r.position.set(w.x, w.y ?? 0, w.z); r.rotation.y = w.turn; r.visible = !w.hidden;
+    const run = Math.min(1, Math.max(0, (w.pace - 2.8) / 1.8)), go = Math.min(1, w.pace / 1.1);
+    const want: Record<string, number> = { idle: 1 - go, walk: go * (1 - run), run: go * run, wave: 0 };
+    if (greeting && acts.wave) { want.wave = 1; want.idle = 0; }
+    for (const [k, a] of Object.entries(acts)) {
+      const v = (weight.current[k] ?? 0) + ((want[k] ?? 0) - (weight.current[k] ?? 0)) * (1 - Math.exp(-9 * dt));
+      weight.current[k] = v; a.setEffectiveWeight(v);
+    }
+    // Steps keep pace with the ground
+    if (acts.walk) acts.walk.timeScale = w.air ? 0.25 : Math.max(0.6, w.pace / 1.45);
+    if (acts.run) acts.run.timeScale = w.air ? 0.25 : Math.max(0.7, w.pace / 4.2);
+    mixer.update(Math.min(dt, 0.1));
   });
 
   return (
-    <group
-      ref={root} position={position} rotation-y={turn}
-      onClick={onPick && ((e) => { e.stopPropagation(); onPick(); })}
-      onPointerOver={onPick && (() => { document.body.style.cursor = 'pointer'; })}
-      onPointerOut={onPick && (() => { document.body.style.cursor = ''; })}
-    >
-      <mesh geometry={g.body} castShadow><meshLambertMaterial vertexColors /></mesh>
-      <group ref={head} position-y={1.3}>
-        <mesh geometry={g.head} castShadow><meshLambertMaterial vertexColors /></mesh>
-        {face && (
-          <mesh position={[0, 0.25, 0.262]}>
-            <planeGeometry args={[0.5, 0.5]} />
-            <meshBasicMaterial map={face} toneMapped={false} />
-          </mesh>
-        )}
-      </group>
-      <group ref={left} position={[-0.34, 1.26, 0]}><mesh geometry={g.arm} castShadow><meshLambertMaterial vertexColors /></mesh></group>
-      <group ref={right} position={[0.34, 1.26, 0]}><mesh geometry={g.arm} castShadow><meshLambertMaterial vertexColors /></mesh></group>
+    <group ref={root} onClick={onPick && ((e) => { e.stopPropagation(); onPick(); })}
+      onPointerOver={onPick && (() => { document.body.style.cursor = 'pointer'; })} onPointerOut={onPick && (() => { document.body.style.cursor = ''; })}>
+      <primitive object={body} />
+      {name && <sprite position-y={photo ? 2.14 : 1.98} scale={[0.9, 0.45, 1]}><spriteMaterial map={tag} transparent depthWrite={false} fog={false} toneMapped={false} /></sprite>}
     </group>
   );
 }

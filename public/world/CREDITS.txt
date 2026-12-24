@@ -1,0 +1,7 @@
+Heart, blood vessels, ribs and spine:
+"BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution-Share Alike 2.1 Japan"
+https://lifesciencedb.jp/bp3d/  https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en
+Changed for this site: parts joined, simplified, scaled, coloured and shaded. body/heart.glb and body/cage.glb are shared under the same licence.
+
+People: built with ara3d (MIT) from MakeHuman data (CC0); movement from the CMU Graphics Lab Motion Capture Database.
+Lettering: Literata (SIL Open Font License 1.1).

@@ -19,6 +19,7 @@ async function me(s: Session | null) {
   }[];
   const guest = s.kind === 'guest';
   return {
+    ...(s.kind === 'gate' && { guestsOpen: (await admin.settings()).guest_enabled }),
     role: s.kind,
     profile: s.profile_id,
     editUntil: isEditing(s) ? s.edit_until : null,
@@ -75,6 +76,17 @@ const enter: Route = async (s, ctx) => {
   return { role: 'admin', profile: id };
 };
 
+/** After the first password anyone may come in as a guest, as long as guest mode is on. No PIN is needed. */
+const asGuest: Route = async (s, ctx) => {
+  if (!s || s.kind !== 'gate') throw new Fail(401, 'signed_out');
+  if (!(await admin.settings()).guest_enabled) throw new Fail(403, 'guests_closed');
+  const device = s.device_id ?? uuid(ctx.body.device);
+  await q(db().from('sessions').delete().eq('id', s.id));
+  await openSession(ctx, 'guest', device);
+  await q(db().rpc('mark_visit', { p_day: admin.today(), p_device: device }));
+  return { role: 'guest' };
+};
+
 const changePin: Route = async (s, ctx) => {
   const a = needAdmin(s);
   const next = pinOf(ctx.body.next);
@@ -107,6 +119,7 @@ const routes: Record<string, Route> = {
   'GET me': me,
   'POST login': login,
   'POST enter': enter,
+  'POST guest': asGuest,
   'POST logout': async (s, ctx) => (await closeSession(ctx, s), { role: 'none' }),
   'POST pin': changePin,
   'POST edit': edit,

@@ -1,5 +1,8 @@
-import { Component, lazy, type ReactNode, Suspense, useEffect } from 'react';
+import { Component, Fragment, lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
+import { language, T } from './i18n';
+import { startMusic } from './music';
 import { boot, startHeartbeat, useStore } from './store';
+import { Corner } from './ui/Corner';
 import { Broken, Choose, Gate } from './ui/Entry';
 import { World } from './ui/World';
 
@@ -11,23 +14,26 @@ class SceneGuard extends Component<{ children: ReactNode }, { failed: boolean }>
   static getDerivedStateFromError() { return { failed: true }; }
   override render() {
     return this.state.failed
-      ? <p className="no3d">Бұл құрылғы 3D әлемді көрсете алмады. Браузерді жаңартып немесе басқасын ашып көр.</p>
+      ? <p className="no3d">{T('Бұл құрылғы 3D әлемді көрсете алмады. Браузерді жаңартып немесе басқасын ашып көр.')}</p>
       : this.props.children;
   }
 }
 
 export function App() {
   const phase = useStore((s) => s.phase);
-  useEffect(() => { boot(); return startHeartbeat(); }, []);
+  const [lang, setLang] = useState(language);
+  useEffect(() => { boot(); const stops = [startHeartbeat(), startMusic()]; return () => stops.forEach((s) => s()); }, []);
   return (
     <>
-      <div className="stage"><SceneGuard><Suspense><Scene /></Suspense></SceneGuard></div>
-      <div className={phase === 'dive' ? 'flash go' : 'flash'} aria-hidden />
+      <div className="stage"><SceneGuard><Suspense><Scene lang={lang} /></Suspense></SceneGuard></div>
       <main className={`at-${phase}`}>
+        <Corner lang={lang} onLang={setLang} />
+        <Fragment key={lang}>
         {phase === 'gate' && <Gate />}
         {phase === 'choose' && <Choose />}
         {phase === 'world' && <World />}
         {phase === 'broken' && <Broken />}
+        </Fragment>
       </main>
     </>
   );

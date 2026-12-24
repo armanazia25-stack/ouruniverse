@@ -1,4 +1,5 @@
 import { ApiError } from './api';
+import { T } from './i18n';
 
 const ERRORS: Record<string, string> = {
   offline: 'Интернет жоқ сияқты. Байланысты тексеріп, қайта көр.',
@@ -12,7 +13,7 @@ const ERRORS: Record<string, string> = {
   edit_mode_off: 'Өңдеу режимі өшіп қалды. Қайта қосып көр.',
   password_too_short: 'Жаңа пароль кемінде 6 таңба болсын.',
   password_in_use: 'Бұл пароль басқа есікті ашады. Басқасын ойлап тап.',
-  guest_password_missing: 'Алдымен қонақ паролін қой.',
+  guests_closed: 'Қонақ режимі қазір өшірулі. Оны басқару бөлмесінен қосуға болады.',
   name_missing: 'Есімді жаз.',
   storage_not_connected: 'Файл қоймасы әлі қосылмаған.',
   wrong_file_type: 'Бұл файл түрі келмейді. Фото таңда.',
@@ -20,10 +21,10 @@ const ERRORS: Record<string, string> = {
 };
 
 export function explain(e: unknown): string {
-  if (!(e instanceof ApiError)) return ERRORS.server_error!;
+  if (!(e instanceof ApiError)) return T(ERRORS.server_error!);
   if (e.code === 'too_many_tries') {
     const min = Math.ceil((e.info.wait ?? 60) / 60);
-    return `Қате енгізу көп болды. ${min} минуттан кейін қайта көр.`;
+    return T('Қате енгізу көп болды. {0} минуттан кейін қайта көр.', min);
   }
-  return ERRORS[e.code] ?? ERRORS.server_error!;
+  return T(ERRORS[e.code] ?? ERRORS.server_error!);
 }

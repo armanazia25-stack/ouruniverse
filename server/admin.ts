@@ -46,7 +46,7 @@ export async function passwords(s: Session | null, ctx: Ctx) {
   await q(db().from('settings').update({ [`${which}_hash`]: await hashSecret(next), updated_at: new Date().toISOString() }).eq('id', 1));
   const sessions = db().from('sessions').delete();
   if (which === 'guest') await q(sessions.eq('kind', 'guest'));
-  if (which === 'main') await q(sessions.in('kind', ['gate', 'admin']).neq('id', a.id));
+  if (which === 'main') await q(sessions.in('kind', ['gate', 'admin', 'guest']).neq('id', a.id));
   if (which === 'edit') await q(db().from('sessions').update({ edit_until: null }).neq('id', a.id).not('edit_until', 'is', null));
   return { ok: true };
 }
@@ -54,7 +54,6 @@ export async function passwords(s: Session | null, ctx: Ctx) {
 export async function guests(s: Session | null, ctx: Ctx) {
   await needEditor(s);
   const enabled = bool(ctx.body.enabled);
-  if (enabled && !(await settings()).guest_hash) throw new Fail(409, 'guest_password_missing');
   await q(db().from('settings').update({ guest_enabled: enabled, updated_at: new Date().toISOString() }).eq('id', 1));
   if (!enabled) await q(db().from('sessions').delete().eq('kind', 'guest'));
   return { ok: true };

@@ -5,6 +5,7 @@ export interface Me {
   role: 'none' | 'gate' | 'admin' | 'guest';
   profile?: ProfileId | null;
   editUntil?: string | null;
+  guestsOpen?: boolean;
   profiles?: Profile[];
 }
 
