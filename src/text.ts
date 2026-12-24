@@ -18,7 +18,7 @@ const ERRORS: Record<string, string> = {
   in_trash: 'Мұны біреу алып тастапты. Жауып, қайта ашып көр.',
   name_missing: 'Есімді жаз.',
   storage_not_connected: 'Файл қоймасы әлі қосылмаған.',
-  wrong_file_type: 'Бұл файл түрі келмейді. Фото таңда.',
+  wrong_file_type: 'Бұл файл түрі келмейді. Фото не видео таңда.',
   photo_unreadable: 'Бұл браузер фотоны аша алмады. JPEG немесе PNG таңда.',
 };
 

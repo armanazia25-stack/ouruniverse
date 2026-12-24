@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ACESFilmicToneMapping } from 'three';
 import type { ProfileId } from '../api';
 import type { Lang } from '../i18n';
@@ -7,7 +7,7 @@ import { useStore } from '../store';
 import { Camera } from './Camera';
 import { Character, type Walker } from './Character';
 import { House } from './House';
-import { small, WAITING } from './place';
+import { DOORS, roomAt, small, WAITING } from './place';
 import { home, player, walk } from './player';
 import { Studio } from './Studio';
 
@@ -33,8 +33,11 @@ function Pair() {
   useFrame((_, dt) => {
     if (phase !== 'world') return;
     walk(Math.min(dt, 0.05), IDS.filter((id) => id !== mine).map((id) => walkers[id]));
+    const { storey, wide } = useStore.getState(), side = roomAt(player.at.x, player.at.z, storey > 0) !== 'cinema' || DOORS.home.open > 0;
+    // The one who waits is at home, so seen only from there
+    for (const id of IDS) if (id !== mine) walkers[id].hidden = storey > 0 || !side;
     if (!mine) return;
-    Object.assign(walkers[mine], { x: player.at.x, y: player.at.y, z: player.at.z, turn: player.facing, air: !player.ground, pace: Math.hypot(player.speed.x, player.speed.z), hidden: player.near });
+    Object.assign(walkers[mine], { x: player.at.x, y: player.at.y, z: player.at.z, turn: player.facing, air: !player.ground, pace: Math.hypot(player.speed.x, player.speed.z), hidden: player.near || wide });
   });
 
   return IDS.map((id) => (
@@ -46,27 +49,32 @@ function Pair() {
   ));
 }
 
-/** Draws fewer pixels when the device cannot keep up, so walking stays smooth. */
+/** Draws fewer pixels when the device cannot keep up, so walking stays smooth, and more again when it can. */
 function Pace() {
-  const { setDpr, gl } = useThree(), seen = useRef({ frames: 0, from: 0 });
+  const { setDpr, gl } = useThree(), seen = useRef({ frames: 0, from: 0, good: 0, drops: 0 }), most = useMemo(() => gl.getPixelRatio(), [gl]);
   useFrame(({ clock }) => {
     const s = seen.current, t = clock.elapsedTime;
-    if (++s.frames < 50) return;
-    const fps = s.frames / (t - s.from), now = gl.getPixelRatio();
-    if (s.from && fps < 34 && now > 0.65) setDpr(Math.max(0.65, now * 0.8));
+    if (++s.frames < 45) return;
+    const fps = s.frames / (t - s.from), now = gl.getPixelRatio(), first = !s.from;
     s.frames = 0; s.from = t;
+    if (first || document.hidden) return;
+    if (fps < 40 && now > 0.7) { s.good = 0; s.drops++; setDpr(Math.max(0.7, now * (fps < 25 ? 0.7 : 0.85))); }
+    else if (fps > 56 && now < most && s.drops < 4 && ++s.good > 6) { s.good = 0; setDpr(Math.min(most, now * 1.12)); }
   });
   return null;
 }
 
-const FILES = ['home.glb', 'home_light.webp', 'sofa.glb', 'velvet.glb', 'chair.glb', 'plant.glb', 'oak.webp', 'oak_n.webp', 'letters.glb', 'lamp.glb', 'boombox.glb'];
+const FILES = ['hall.glb', 'hall_light.webp', 'marble.webp', 'doors.glb', 'home.glb', 'home_light.webp', 'sofa.glb', 'velvet.glb', 'chair.glb', 'plant.glb', 'oak.webp', 'oak_n.webp', 'letters.glb', 'lamp.glb', 'boombox.glb'];
 
 export default function Scene({ lang }: { lang: Lang }) {
+  const [life, setLife] = useState(0);
+  // Phones sometimes take the graphics away from a page; then the picture is simply built again
   const world = useStore((s) => s.phase === 'world');
   // The house is fetched while the person is still typing, so it is there at once after choosing
   useEffect(() => { const t = setTimeout(() => FILES.forEach((f) => fetch(`/world/home/${f}`).catch(() => {})), 2500); return () => clearTimeout(t); }, []);
   return (
-    <Canvas dpr={[1, small ? 1.5 : 1.75]} camera={{ fov: 36, near: 0.06, far: 90, position: [0, 1.3, 4.3] }}
+    <Canvas key={life} onCreated={({ gl }) => {
+ gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setTimeout(() => setLife((n) => n + 1), 600); }, { once: true }); }} dpr={[1, small ? 1.75 : 2]} camera={{ fov: 36, near: 0.06, far: 90, position: [0, 1.3, 4.3] }}
       gl={{ toneMapping: ACESFilmicToneMapping, toneMappingExposure: 0.95, powerPreference: 'high-performance' }} aria-hidden>
       {world ? <House lang={lang} /> : <Studio />}
       <Pair />

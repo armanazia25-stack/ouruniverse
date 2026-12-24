@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { MathUtils, type PerspectiveCamera, Vector3 } from 'three';
 import { useStore } from '../store';
 import { calm } from './beat';
-import { openAt } from './place';
+import { openAt, SCREEN } from './place';
 import { listen, player } from './player';
 
 /** In front of the two people while choosing; then, at once, inside the house behind one's own shoulder. */
@@ -15,17 +15,22 @@ export function Camera() {
 
   useFrame(({ clock }, raw) => {
     const cam = camera as PerspectiveCamera, dt = Math.min(raw, 0.1), t = clock.elapsedTime;
-    const { phase, picked } = useStore.getState(), tall = size.width < size.height, fresh = phase !== was.current && (phase === 'world' || was.current === 'world' || !was.current);
+    const { phase, picked, wide, storey } = useStore.getState(), up = storey > 0, tall = size.width < size.height, fresh = phase !== was.current && (phase === 'world' || was.current === 'world' || !was.current);
     let fov: number;
-    if (phase === 'world') {
+    if (phase === 'world' && wide) {
+      // In front of the big screen, exactly as far as it needs to fit
+      fov = 40;
+      const half = Math.tan(MathUtils.degToRad(fov / 2)), d = Math.max(SCREEN.high / 2 / half, SCREEN.wide / 2 / half / (size.width / size.height)) * 1.03;
+      cam.position.set(SCREEN.x - d, SCREEN.y, SCREEN.z); aim.current.set(SCREEN.x, SCREEN.y, SCREEN.z); far.current = 0;
+    } else if (phase === 'world') {
       const cp = Math.cos(player.pitch), sin = Math.sin(player.yaw), cos = Math.cos(player.yaw), eyes = player.far < 0.5;
       const side = eyes ? 0 : tall ? 0.12 : 0.34;
       at.set(player.at.x, player.at.y + 1.56, player.at.z);
-      if (openAt(at.x + cos * (side + 0.15), at.y, at.z - sin * (side + 0.15))) { at.x += cos * side; at.z -= sin * side; }
+      if (openAt(at.x + cos * (side + 0.15), at.y, at.z - sin * (side + 0.15), up)) { at.x += cos * side; at.z -= sin * side; }
       way.set(sin * cp, Math.sin(player.pitch), cos * cp);
       // Walls, floors and ceilings bring the camera closer; it never looks through them
       const want = player.far * (tall ? 1.1 : 1); let d = 0;
-      while (d < want && openAt(at.x + way.x * (d + 0.12), at.y + way.y * (d + 0.12), at.z + way.z * (d + 0.12))) d += 0.06;
+      while (d < want && openAt(at.x + way.x * (d + 0.12), at.y + way.y * (d + 0.12), at.z + way.z * (d + 0.12), up)) d += 0.06;
       d = Math.min(d, want);
       far.current = fresh || d < far.current ? d : far.current + (d - far.current) * (1 - Math.exp(-6 * dt));
       cam.position.copy(at).addScaledVector(way, far.current);

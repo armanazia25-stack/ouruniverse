@@ -8,8 +8,8 @@ CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
   Iridescence Lamp (c) 2022 Wayfair
   Glass Hurricane Candle Holder (c) 2023 Wayfair
   Diffuse Transmission Plant (c) 2024 Darmstadt Graphics Group GmbH, original by Rico Cilliers
-CC0: Glass Vase Flowers (Eric Chadwick, Rico Cilliers), Diffuse Transmission Teacup (Poly Haven), Antique Camera (UX3D), Boom Box (Microsoft)
-House, light, wood and plaster: made for this site.
+CC0: Glass Vase Flowers (Eric Chadwick, Rico Cilliers), Diffuse Transmission Teacup (Poly Haven), Boom Box (Microsoft)
+House, corridor, cinema, museum, lift, light, wood, marble and plaster: made for this site.
 
 People: built with ara3d (MIT) from MakeHuman data (CC0); movement from the CMU Graphics Lab Motion Capture Database.
 Lettering: Literata (SIL Open Font License 1.1).

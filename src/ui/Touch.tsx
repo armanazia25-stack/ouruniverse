@@ -31,7 +31,7 @@ export function Touch() {
     finger.current = null; stick.x = stick.y = 0; stick.run = false;
     if (knob.current) knob.current.style.transform = '';
   };
-  if (!small) return hint ? <p className="keys">{T('Жүру: W A S D · Қарау: экранды басып, тінтуір · Секіру: Space · Жүгіру: Shift · Көзбен қарау: V')}</p> : null;
+  if (!small) return hint ? <p className="keys">{T('Жүру: W A S D · Қарау: экранды басып, тінтуір · Секіру: Space · Жүгіру: Shift · Көзбен қарау: V · Ашу: E')}</p> : null;
   return (
     <div className="touch">
       <div ref={base} className="stick" role="group" aria-label={T('Жүру')}

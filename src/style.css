@@ -76,6 +76,27 @@ main.at-gate .gate, main.at-broken .gate { margin-bottom: clamp(0px, 5vh, 56px);
 .bar nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .climb { align-self: center; margin-top: 14px; padding: 9px 18px; border-radius: 12px; background: var(--panel); text-align: center; pointer-events: none; }
 .keys { margin: auto auto 0; padding: 9px 18px; border-radius: 12px; background: var(--panel); text-align: center; pointer-events: none; }
+.offer { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(92px, calc(env(safe-area-inset-bottom) + 84px)); min-height: 50px; padding: 10px 22px; font-size: 17px; background: var(--rose); border-color: transparent; color: #fff; }
+.offer:not(:disabled):hover { background: var(--rose-up); border-color: transparent; }
+.offer kbd { color: #fff; border-color: rgb(255 255 255 / .5); }
+.away { display: none; }
+.floors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.floors button { min-height: 54px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); font: 500 19px/1.15 var(--title); font-variant-numeric: tabular-nums; }
+.floors button:not(:disabled):hover { border-color: var(--ink); }
+.floors small { display: block; font: 500 12px var(--text); color: var(--rose); }
+.floors [aria-current] { background: var(--ink); color: #fff; opacity: 1; }
+.floors .ground { grid-column: 1 / -1; background: var(--rose); border-color: transparent; color: #fff; }
+.remote { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(160px, calc(env(safe-area-inset-bottom) + 152px)); width: min(760px, calc(100% - 32px)); display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; background: var(--panel); }
+.bar.away ~ .remote { bottom: max(16px, env(safe-area-inset-bottom)); }
+.track { flex: 1; min-width: 0; }
+.track p { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.track span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track span:last-child { flex: none; }
+.remote input { accent-color: var(--rose); width: 100%; min-height: 28px; }
+.remote .sound { width: 84px; }
+.remote .chip, .remote .round { flex: none; }
+.remote svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+progress { width: 100%; accent-color: var(--rose); }
 .touch { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .touch > * { pointer-events: auto; touch-action: none; }
 .stick { width: 128px; height: 128px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgb(255 255 255 / .6); background: rgb(255 253 251 / .38); }
@@ -139,6 +160,10 @@ main.at-gate .gate, main.at-broken .gate { margin-bottom: clamp(0px, 5vh, 56px);
   .choose h1 { inset: clamp(74px, 13vh, 110px) 16px auto; }
 }
 @media (max-width: 640px) {
+  .remote { flex-wrap: wrap; }
+  .remote .track { flex: 1 1 calc(100% - 70px); }
+  .remote .sound { flex: 1; }
+  .offer { bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px)); padding: 10px 14px; font-size: 16px; max-width: 170px; }
   .choose .row, .inside .row { flex-direction: column; }
   .bar { flex-direction: column; padding-right: 0; }
   .me { max-width: calc(100% - 206px); }

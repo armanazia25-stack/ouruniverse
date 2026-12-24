@@ -70,11 +70,15 @@ function play() {
   }
 }
 
+let hushed = false;
+/** Silence while a film is playing. */
+export function hush(now: boolean): void { if (now !== hushed) { hushed = now; follow(); } }
+
 function follow() {
-  const { on, volume } = useMusic.getState();
+  const { volume } = useMusic.getState(), on = useMusic.getState().on && !hushed;
   try { localStorage.setItem('ou_music', JSON.stringify(useMusic.getState())); } catch { /* only for this visit */ }
   if (!on) {
-    if (sound) { sound.out.gain.setTargetAtTime(0, sound.ctx.currentTime, 0.25); const s = sound; setTimeout(() => { if (!useMusic.getState().on) s.ctx.suspend(); }, 1200); }
+    if (sound) { sound.out.gain.setTargetAtTime(0, sound.ctx.currentTime, 0.25); const s = sound; setTimeout(() => { if (!useMusic.getState().on || hushed) s.ctx.suspend(); }, 1200); }
     clearInterval(timer); timer = 0;
     return;
   }

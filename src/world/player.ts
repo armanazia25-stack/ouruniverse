@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { useMusic } from '../music';
 import { useStore } from '../store';
 import { floorAt, START } from './place';
 
@@ -29,9 +30,18 @@ export const zoom = (by: number) => {
   player.far = next < 1.1 ? (by < 0 ? 0 : 1.4) : next;
 };
 
+/** Does what the place offers: the button on the screen and the E key are the same. */
+export function act(): void {
+  const { spot, me, set } = useStore.getState();
+  if (!spot) return;
+  if (spot === 'speaker') { useMusic.setState({ on: !useMusic.getState().on }); return; }
+  held.clear(); document.exitPointerLock?.();
+  set({ panel: spot === 'desk' ? (me.editUntil && Date.parse(me.editUntil) > Date.now() ? 'control' : 'edit') : spot });
+}
+
 const busy = () => {
   const s = useStore.getState();
-  return s.phase !== 'world' || !!s.panel;
+  return s.phase !== 'world' || !!s.panel || s.wide;
 };
 
 export function listen(el: HTMLElement): () => void {
@@ -40,7 +50,7 @@ export function listen(el: HTMLElement): () => void {
     if (busy() || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest?.('input,textarea,select,dialog')) return;
     if (e.code === 'KeyV' && !e.repeat) player.far = player.far ? 0 : 2.6;
     if (e.code === 'Space') { if (!(e.target as HTMLElement).closest?.('button')) e.preventDefault(); else return; }
-    if (e.code === 'KeyE' && !e.repeat && useStore.getState().storey > 0) { held.clear(); document.exitPointerLock?.(); useStore.getState().set({ panel: 'year' }); return; }
+    if (e.code === 'KeyE' && !e.repeat) { act(); return; }
     held.add(e.code);
   }, on);
   addEventListener('keyup', (e) => held.delete(e.code), on);
@@ -79,7 +89,7 @@ export function listen(el: HTMLElement): () => void {
 
 const key = (...codes: string[]) => (codes.some((c) => held.has(c)) ? 1 : 0);
 
-export function walk(dt: number, others: { x: number; y: number; z: number }[]): void {
+export function walk(dt: number, others: { x: number; z: number }[]): void {
   if (busy()) { held.clear(); stick.x = stick.y = 0; stick.jump = false; }
   let x = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft') + stick.x, y = key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown') + stick.y;
   const push = Math.hypot(x, y);
@@ -90,13 +100,14 @@ export function walk(dt: number, others: { x: number; y: number; z: number }[]):
   speed.x += ((x * cos - y * sin) * top - speed.x) * ease;
   speed.z += ((-x * sin - y * cos) * top - speed.z) * ease;
   // One direction at a time, so walls and furniture are slid along instead of being stuck to
-  const free = (x: number, z: number) => floorAt(x, z, at.y) !== null
-    && !others.some((o) => Math.abs(o.y - at.y) < 1.5 && Math.hypot(x - o.x, z - o.z) < Math.min(0.5, Math.hypot(at.x - o.x, at.z - o.z)));
+  const up = useStore.getState().storey > 0;
+  const free = (x: number, z: number) => floorAt(x, z, up) !== null
+    && !(up ? [] : others).some((o) => Math.hypot(x - o.x, z - o.z) < Math.min(0.5, Math.hypot(at.x - o.x, at.z - o.z)));
   const nx = at.x + speed.x * dt, nz = at.z + speed.z * dt;
   if (free(nx, at.z)) at.x = nx; else speed.x = 0;
   if (free(at.x, nz)) at.z = nz; else speed.z = 0;
 
-  const floor = floorAt(at.x, at.z, at.y) ?? at.y;
+  const floor = floorAt(at.x, at.z, up) ?? at.y;
   if (player.ground && (key('Space') || stick.jump)) { speed.y = JUMP; player.ground = false; }
   stick.jump = false;
   if (player.ground) at.y += (floor - at.y) * (1 - Math.exp(-18 * dt));
@@ -111,7 +122,7 @@ export function walk(dt: number, others: { x: number; y: number; z: number }[]):
   }
 }
 
-/** Back to the living room door, for the next visit. */
+/** Back to the living room, for the next visit. */
 export function home(): void {
   player.at.set(START.x, 0, START.z); player.speed.set(0, 0, 0); player.ground = true;
   player.yaw = START.yaw; player.facing = START.yaw + Math.PI; player.pitch = 0.1; player.far = 2.6;

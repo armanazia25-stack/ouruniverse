@@ -9,9 +9,15 @@ interface State {
   me: Me;
   picked: ProfileId | null;
   avatars: Partial<Record<ProfileId, string>>;
-  panel: 'edit' | 'control' | 'year' | null;
-  /** The storey the person is on; 0 is the living room. */
+  panel: 'edit' | 'control' | 'year' | 'lift' | 'films' | null;
+  /** What can be done where the person stands. */
+  spot: 'lift' | 'year' | 'films' | 'desk' | 'speaker' | null;
+  /** The film fills the view. */
+  wide: boolean;
+  /** The storey the person is on; 0 is the corridor with the rooms. */
   storey: number;
+  /** The lift on its way: from, to and the storey it is passing. */
+  riding: { from: number; to: number; now: number } | null;
   set: (s: Partial<State>) => void;
   refresh: () => Promise<Me>;
   signedOut: () => void;
@@ -23,7 +29,10 @@ export const useStore = create<State>((set, get) => ({
   picked: null,
   avatars: {},
   panel: null,
+  spot: null,
+  wide: false,
   storey: 0,
+  riding: null,
   set,
   refresh: async () => {
     const me = await api<Me>('me');
@@ -38,7 +47,7 @@ export const useStore = create<State>((set, get) => ({
     }
     return me;
   },
-  signedOut: () => set({ phase: 'gate', me: { role: 'none' }, picked: null, panel: null, storey: 0, avatars: {} }),
+  signedOut: () => set({ phase: 'gate', me: { role: 'none' }, picked: null, panel: null, spot: null, wide: false, riding: null, storey: 0, avatars: {} }),
 }));
 
 export async function boot(): Promise<void> {
@@ -74,7 +83,7 @@ export function startHeartbeat(): () => void {
       const editUntil = r.editUntil ?? null;
       const faces = (m: Me) => m.profiles?.map((p) => p.avatar).join();
       const newFace = faces(r) !== faces(useStore.getState().me);
-      set({ me: r, ...(me.editUntil && !editUntil && { panel: useStore.getState().panel === 'year' ? 'year' : null }) });
+      set({ me: r, ...(me.editUntil && !editUntil && { panel: ['edit', 'control'].includes(useStore.getState().panel ?? '') ? null : useStore.getState().panel }) });
       if (newFace) await useStore.getState().refresh();
     } catch {
       active ||= was; // offline: try again on the next beat

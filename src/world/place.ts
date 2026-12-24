@@ -1,45 +1,81 @@
-/** The house: a living room, and above it one storey for every year, joined by stairs. Metres; z grows towards the front wall. */
+/** The house: rooms along one corridor, and a lift that opens onto the museum of any year. Metres; x to the right, z towards the far end. */
 export const small = matchMedia('(pointer: coarse)').matches;
-export const STOREY = 3.2, CEILING = 3;
 export const FIRST_YEAR = 2007, LAST_YEAR = Math.max(2026, new Date().getFullYear());
-/** Storey 0 is home, storey 1 is the first year. */
+/** Storey 0 is the corridor with the rooms, storey 1 is the first year. */
 export const TOP = LAST_YEAR - FIRST_YEAR + 1;
 export const yearOf = (storey: number) => FIRST_YEAR + storey - 1;
 
-const X = 5.5, Z = 4.5, BODY = 0.28;
-/** The stairs run along the right wall, from the front of the room to the back. */
-const STAIR = { x: 3.9, low: 2.24, high: -2.8 };
-export const START = { x: 1.9, z: 1.7, yaw: 0.62 };
-export const WAITING = { x: 0.75, z: -3 };
-
+export type RoomId = 'home' | 'hall' | 'cinema' | 'cabinet' | 'museum' | 'lift';
 type Box = [x0: number, x1: number, z0: number, z1: number];
-const HOME: Box[] = [
-  [-2.65, 0.15, 1.05, 2.05], [-4.25, -3.2, -0.8, 1.5], [0.35, 1.15, -1, -0.1], [-1.95, -0.55, -0.12, 0.62],
-  [1.2, 3.1, -4.5, -4.03], [-2.15, -0.25, -4.5, -3.75], [-4.75, -3.05, -4.5, -4.17], [-4.95, -4.45, 2.95, 3.45], [-5.1, -4.4, -3.4, -2.7],
-];
-const YEAR: Box[] = [[-1.65, -0.75, -0.45, 0.45], [-0.1, 0.8, -0.55, 0.35], [-5.2, -4.4, -0.4, 0.4], [2.75, 3.25, 3.6, 4.2]];
+export const ROOMS: Record<RoomId, { box: Box; high: number; low?: number; solid: Box[] }> = {
+  home: {
+    box: [-12.45, -1.45, 0.5, 9.5], high: 3,
+    solid: [[-9.6, -6.8, 6.05, 7.05], [-11.2, -10.15, 4.2, 6.5], [-6.6, -5.8, 4, 4.9], [-8.9, -7.5, 4.88, 5.62], [-5.75, -3.85, 0.5, 0.97], [-9.1, -7.2, 0.5, 1.25], [-11.7, -10, 0.5, 0.83], [-11.9, -11.4, 7.95, 8.45], [-12.05, -11.35, 1.6, 2.3]],
+  },
+  hall: { box: [-1.25, 1.25, 0, 14.6], high: 2.9, solid: [] },
+  cinema: { box: [1.45, 18.2, 1, 14], high: 3.7, low: -2.61, solid: [[3.3, 13.5, 1.95, 6.75], [3.3, 13.5, 8.25, 13.05], [16.9, 18.2, 11.3, 14]] },
+  cabinet: { box: [-6.65, -1.45, 9.9, 14.5], high: 2.9, solid: [[-6.1, -4.48, 11.2, 13.2], [-6.65, -6.2, 10.6, 10.96], [-6.65, -6.2, 13.44, 13.8], [-6.1, -2, 9.9, 10.25], [-2.4, -1.8, 13.7, 14.3], [-3.8, -3.15, 11.25, 11.95]] },
+  museum: { box: [-4.8, 4.8, 0, 13.4], high: 3.5, solid: [[-2.4, 2.4, 6.76, 7], [-0.85, 0.85, 3.36, 3.84], [-0.85, 0.85, 9.96, 10.44]] },
+  lift: { box: [-1.05, 1.05, -2.44, -0.34], high: 2.5, solid: [] },
+};
 
-/** How high the floor is under this point for someone standing at height y, or null where there is no way. */
-export function floorAt(x: number, z: number, y: number): number | null {
-  if (Math.abs(x) > X - BODY || Math.abs(z) > Z - BODY) return null;
-  if (z < STAIR.low && z > STAIR.high && x > STAIR.x - BODY) {
-    if (x < STAIR.x + BODY + 0.05) return null; // the railing
-    const up = (STAIR.low - z) / (STAIR.low - STAIR.high), k = Math.min(TOP - 1, Math.floor((y + 0.5) / STOREY - up)), h = (k + up) * STOREY;
-    return k < 0 || h < y - 1.4 ? null : h;
-  }
-  const k = Math.min(TOP, Math.floor((y + 0.5) / STOREY));
-  if (k < 0) return null;
-  for (const [x0, x1, z0, z1] of k ? YEAR : HOME) if (x > x0 - BODY && x < x1 + BODY && z > z0 - BODY && z < z1 + BODY) return null;
-  return k * STOREY;
+/** Passages through the walls. `open` runs from 0 to 1 and is moved by the house. */
+export const DOORS = {
+  home: { box: [-1.45, -1.25, 3.5, 4.5] as Box, high: 2.2, open: 0 },
+  cabinet: { box: [-1.45, -1.25, 11.7, 12.7] as Box, high: 2.2, open: 0 },
+  cinema: { box: [1.25, 1.45, 7, 8] as Box, high: 2.2, open: 0 },
+  lift: { box: [-0.6, 0.6, -0.34, 0] as Box, high: 2.25, open: 0 },
+};
+/** Rooms that are loaded and drawn once; doors open only onto these. */
+export const READY = new Set<RoomId>();
+export type DoorId = keyof typeof DOORS;
+
+const BODY = 0.26;
+export const START = { x: -5.05, z: 6.7, yaw: 0.62 };
+export const WAITING = { x: -6.2, z: 2 };
+export const SCREEN = { x: 18.58, y: 0.825, z: 7.5, wide: 11.2, high: 4.75 };
+
+/** Which rooms can be walked right now: the lift opens either onto the corridor or onto one year. */
+const here = (upstairs: boolean): RoomId[] => (upstairs ? ['museum', 'lift'] : ['hall', 'home', 'cinema', 'cabinet', 'lift']);
+const inside = ([x0, x1, z0, z1]: Box, x: number, z: number, less = 0) => x > x0 + less && x < x1 - less && z > z0 + less && z < z1 - less;
+
+export function roomAt(x: number, z: number, upstairs: boolean): RoomId | null {
+  for (const id of here(upstairs)) if (inside(ROOMS[id].box, x, z)) return id;
+  return null;
 }
 
-/** Whether the camera may be here: inside the walls, and not inside a floor. */
-export function openAt(x: number, y: number, z: number): boolean {
-  if (Math.abs(x) > X - 0.22 || Math.abs(z) > Z - 0.22 || y < 0.15 || y > TOP * STOREY + CEILING - 0.12) return false;
-  if (x > STAIR.x + 0.12 && z < STAIR.low && z > STAIR.high) {
-    const up = (STAIR.low - z) / (STAIR.low - STAIR.high), over = (y / STOREY - up) - Math.floor(y / STOREY - up);
-    return over * STOREY > 0.15 && over * STOREY < STOREY - 0.4;
+/** The cinema goes down in nine steps towards the screen. */
+const step = (x: number) => (x < 3.3 ? 0 : -0.29 * Math.min(9, Math.floor((x - 3.3) / 1.12) + 1));
+
+function through(id: DoorId, x: number, z: number, less: number, longer: number): boolean {
+  const [x0, x1, z0, z1] = DOORS[id].box, side = id !== 'lift';
+  return side ? x > x0 - longer && x < x1 + longer && z > z0 + less && z < z1 - less : z > z0 - longer && z < z1 + longer && x > x0 + less && x < x1 - less;
+}
+
+/** How high the floor is under this point, or null where there is no way. */
+export function floorAt(x: number, z: number, upstairs: boolean): number | null {
+  for (const id of here(upstairs)) {
+    const r = ROOMS[id];
+    if (!inside(r.box, x, z, BODY)) continue;
+    for (const s of r.solid) if (inside(s, x, z, -BODY)) return null;
+    return id === 'cinema' ? step(x) : 0;
   }
-  const over = y - Math.floor(y / STOREY) * STOREY;
-  return over > 0.15 && over < CEILING - 0.1;
+  for (const id of Object.keys(DOORS) as DoorId[]) {
+    if (upstairs && id !== 'lift') continue;
+    if (DOORS[id].open > 0.55 && through(id, x, z, 0.2, BODY)) return 0;
+  }
+  return null;
+}
+
+/** Whether the camera may be here: inside a room or an open doorway. */
+export function openAt(x: number, y: number, z: number, upstairs: boolean): boolean {
+  for (const id of here(upstairs)) {
+    const r = ROOMS[id];
+    if (inside(r.box, x, z, 0.16)) {
+      if (id === 'museum' && inside(r.solid[0]!, x, z, -0.16) && y < 3.16) return false;
+      return y > (id === 'cinema' ? step(x) : 0) + 0.15 && y < r.high - 0.12;
+    }
+  }
+  for (const id of Object.keys(DOORS) as DoorId[]) if (!(upstairs && id !== 'lift') && DOORS[id].open > 0.3 && through(id, x, z, 0.08, 0.17)) return y > 0.15 && y < DOORS[id].high - 0.1;
+  return false;
 }
