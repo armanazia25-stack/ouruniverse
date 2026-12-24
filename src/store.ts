@@ -1,0 +1,84 @@
+import { create } from 'zustand';
+import { api, ApiError, type Me, type ProfileId } from './api';
+
+/** gate: password, dive: flight through the heart, choose: pick a character, world: inside */
+export type Phase = 'loading' | 'broken' | 'gate' | 'dive' | 'choose' | 'world';
+
+interface State {
+  phase: Phase;
+  me: Me;
+  picked: ProfileId | null;
+  avatars: Partial<Record<ProfileId, string>>;
+  panel: 'edit' | 'control' | null;
+  set: (s: Partial<State>) => void;
+  refresh: () => Promise<Me>;
+  signedOut: () => void;
+}
+
+export const useStore = create<State>((set, get) => ({
+  phase: 'loading',
+  me: { role: 'none' },
+  picked: null,
+  avatars: {},
+  panel: null,
+  set,
+  refresh: async () => {
+    const me = await api<Me>('me');
+    set({ me });
+    for (const p of me.profiles ?? []) {
+      if (!p.avatar) set({ avatars: { ...get().avatars, [p.id]: undefined } });
+      else {
+        api<{ url: string }>(`files/link?id=${p.avatar}`)
+          .then(({ url }) => set({ avatars: { ...get().avatars, [p.id]: url } }))
+          .catch(() => {}); // the drawn face stays
+      }
+    }
+    return me;
+  },
+  signedOut: () => set({ phase: 'gate', me: { role: 'none' }, picked: null, panel: null, avatars: {} }),
+}));
+
+export async function boot(): Promise<void> {
+  const { set, refresh } = useStore.getState();
+  set({ phase: 'loading' });
+  try {
+    const { role } = await refresh();
+    set({ phase: role === 'none' ? 'gate' : role === 'gate' ? 'choose' : 'world' });
+  } catch {
+    set({ phase: 'broken' });
+  }
+}
+
+/** For answers that mean the session is over: go back to the password. */
+export function leaveIfSignedOut(e: unknown): void {
+  if (e instanceof ApiError && e.code === 'signed_out') useStore.getState().signedOut();
+}
+
+/** Keeps "who is here" fresh, and edit mode alive only while the person is really doing something. */
+export function startHeartbeat(): () => void {
+  let active = false;
+  const mark = () => { active = true; };
+  const events = ['pointerdown', 'keydown', 'touchstart'] as const;
+  events.forEach((e) => addEventListener(e, mark, { passive: true }));
+  const beat = async () => {
+    const { phase, me, set, signedOut } = useStore.getState();
+    if (phase !== 'world' || document.hidden) return;
+    const was = active;
+    active = false;
+    try {
+      const r = await api<Me>('alive', { active: was });
+      if (r.role === 'none') return signedOut();
+      const editUntil = r.editUntil ?? null;
+      set({ me: { ...useStore.getState().me, editUntil }, ...(me.editUntil && !editUntil && { panel: null }) });
+    } catch {
+      active ||= was; // offline: try again on the next beat
+    }
+  };
+  const timer = setInterval(beat, 45_000);
+  document.addEventListener('visibilitychange', beat);
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', beat);
+    events.forEach((e) => removeEventListener(e, mark));
+  };
+}
