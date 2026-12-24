@@ -158,7 +158,7 @@ function YearStorey({ storey, lang, near }: { storey: number; lang: Lang; near: 
   return (
     <group position-y={storey * STOREY}>
       <primitive object={copy} />
-      {last && <mesh position={[4.7, 3.02, -0.28]} rotation-x={Math.PI / 2}><planeGeometry args={[1.7, 5.1]} /><meshBasicMaterial color="#d9d4ca" /></mesh>}
+      {last && <mesh position={[4.7, 3.02, -0.28]} rotation-x={Math.PI / 2}><planeGeometry args={[1.7, 5.1]} /><meshBasicMaterial color="#dcc3a6" toneMapped={false} /></mesh>}
       {near && (
         <>
           <Year year={yearOf(storey)} at={[-0.65, 1.32, -4.45]} size={1.3} />
