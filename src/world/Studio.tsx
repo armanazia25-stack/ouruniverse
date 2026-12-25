@@ -1,15 +1,16 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
-import { BackSide, CanvasTexture, PMREMGenerator, ShaderMaterial, SRGBColorSpace } from 'three';
+import { BackSide, CanvasTexture, ShaderMaterial, SRGBColorSpace } from 'three';
+import { maker } from './light';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 /** A plain soft evening colour behind the two people, the same colour under their feet. */
 export function Studio() {
   const { gl, scene } = useThree();
   useEffect(() => {
-    const make = new PMREMGenerator(gl), made = make.fromScene(new RoomEnvironment(), 0.05).texture;
+    const made = maker(gl).fromScene(new RoomEnvironment(), 0.05).texture;
     scene.environment = made; scene.environmentIntensity = 0.5;
-    return () => { if (scene.environment === made) scene.environment = null; made.dispose(); make.dispose(); };
+    return () => { if (scene.environment === made) scene.environment = null; made.dispose(); };
   }, [gl, scene]);
   const wall = useMemo(() => new ShaderMaterial({
     side: BackSide, depthWrite: false, toneMapped: false,

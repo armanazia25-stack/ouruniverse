@@ -26,6 +26,9 @@ export function canSee(s: Session, i: Item & { rooms?: Room }): boolean {
 const canChange = (s: Admin, i: Item) => i.owner === 'shared' || i.owner === s.profile_id;
 const canPurge = (s: Admin, i: Item) => (i.owner === 'shared' ? i.author : i.owner) === s.profile_id;
 
+/** Dreams and thoughts are written whenever they come: being signed in is enough. Everything else needs edit mode. */
+const editorFor = async (s: Session | null, kind: Item['kind']): Promise<Admin> => (kind === 'dream' ? needAdmin(s) : needEditor(s));
+
 async function load(id: string): Promise<Item> {
   const i = (await q(db().from('items').select('*').eq('id', id).maybeSingle())) as Item | null;
   if (!i) throw new Fail(404, 'not_found');
@@ -96,7 +99,7 @@ const same = (a: unknown, b: unknown): boolean => {
  * the answer is 409 with the current version.
  */
 export async function save(s: Session | null, ctx: Ctx) {
-  const a = await needEditor(s);
+  const a = needAdmin(s);
   const b = ctx.body;
   const id = uuid(b.id);
   const version = Number(b.version);
@@ -104,6 +107,7 @@ export async function save(s: Session | null, ctx: Ctx) {
 
   if (version === 0) {
     const kind = oneOf(b.kind, KINDS);
+    await editorFor(s, b.guest_visible === true ? 'memory' : kind);
     const owner = oneOf(b.owner, ['alia', 'zangar', 'shared']);
     if (owner !== 'shared' && owner !== a.profile_id) throw new Fail(403, 'not_yours');
     if (kind === 'book' && owner === 'shared') throw new Fail(400, 'bad_request');
@@ -113,6 +117,7 @@ export async function save(s: Session | null, ctx: Ctx) {
   }
 
   const now = await loadForChange(a, id);
+  await editorFor(s, b.guest_visible === true ? 'memory' : now.kind);
   const f = fields(b, now.kind);
   if (version > 0 && !now.deleted_at) {
     const done = (await q(db().from('items')
@@ -142,8 +147,9 @@ export async function attach(s: Session | null, ctx: Ctx) {
 
 // ---------- trash ----------
 export async function trash(s: Session | null, ctx: Ctx) {
-  const a = await needEditor(s);
+  const a = needAdmin(s);
   const item = await loadForChange(a, uuid(ctx.body.id));
+  await editorFor(s, item.kind);
   await q(db().from('items').update({
     deleted_at: new Date().toISOString(), deleted_by: a.profile_id, version: item.version + 1,
   }).eq('id', item.id).is('deleted_at', null));
@@ -164,8 +170,9 @@ export async function trashList(s: Session | null) {
 }
 
 export async function restore(s: Session | null, ctx: Ctx) {
-  const a = await needEditor(s);
+  const a = needAdmin(s);
   const item = await loadForChange(a, uuid(ctx.body.id));
+  await editorFor(s, item.kind);
   const [back] = (await q(db().from('items').update({ deleted_at: null, deleted_by: null, version: item.version + 1 })
     .eq('id', item.id).not('deleted_at', 'is', null).select())) as Item[];
   return { item: back ?? item };

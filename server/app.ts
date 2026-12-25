@@ -123,6 +123,7 @@ const routes: Record<string, Route> = {
   'POST logout': async (s, ctx) => (await closeSession(ctx, s), { role: 'none' }),
   'POST pin': changePin,
   'POST edit': edit,
+  'POST edit/off': async (s) => (await setEditing(needAdmin(s), false), { editUntil: null }),
   'POST alive': alive,
   'GET items': items.list,
   'POST items/save': items.save,

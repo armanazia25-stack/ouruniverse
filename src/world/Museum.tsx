@@ -3,7 +3,7 @@ import { BoxGeometry, BufferGeometry, CanvasTexture, MeshStandardMaterial, Plane
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { type Day, dayName, daysOf, photo, useDays } from '../dates';
 import type { Lang } from '../i18n';
-import { useStore } from '../store';
+import { open, player } from './player';
 
 type Spot = [x: number, y: number, z: number, turn: number, lying: boolean];
 /** Hung like in an old photo museum: singles and pairs by turns, one of them lying. */
@@ -15,7 +15,6 @@ for (const [x, turn] of [[-4.785, Math.PI / 2], [4.785, -Math.PI / 2]] as const)
 }
 // The far wall, then the back of the middle wall
 for (const [z, turn, from] of [[13.385, Math.PI, 4.55], [7.015, 0, -2.3]] as const) for (const [u, y, lying] of HANG) { const x = turn ? from - u : from + u; if (turn ? x > -4.5 : x < 2.1) SPOTS.push([x, y, z, turn, !!lying]); }
-export const ON_WALLS = SPOTS.length;
 
 const SHORT = 0.56, LONG = 0.74, BAR = 0.034, NOTE_W = 0.4, NOTE_H = 0.115;
 /** Dark wooden bars with a thin inner edge of old gold. */
@@ -35,7 +34,7 @@ const shapes = [false, true].map((lying) => {
 });
 const wood = new MeshStandardMaterial({ color: '#2c1f17', roughness: 0.36 }), gold = new MeshStandardMaterial({ color: '#6b4c26', roughness: 0.4, metalness: 0.7 });
 
-function wrap(x: CanvasRenderingContext2D, text: string, wide: number, most: number): string[] {
+export function wrap(x: CanvasRenderingContext2D, text: string, wide: number, most: number): string[] {
   const lines: string[] = []; let line = '';
   for (const word of text.split(/\s+/)) {
     const next = line ? `${line} ${word}` : word;
@@ -80,7 +79,7 @@ function Frame({ day, at, lang }: { day: Day; at: Spot; lang: Lang }) {
     return () => { live = false; };
   }, [day, page, lang, s]);
   return (
-    <group position={[at[0], at[1], at[2]]} rotation-y={at[3]} onClick={(e) => { if (e.delta < 6 && !document.pointerLockElement) { e.stopPropagation(); useStore.getState().set({ panel: 'year' }); } }}>
+    <group position={[at[0], at[1], at[2]]} rotation-y={at[3]} onClick={(e) => { if (e.delta < 6 && !document.pointerLockElement) { e.stopPropagation(); player.goal = null; open('year'); } }}>
       <mesh material={wood} geometry={s.wood} /><mesh material={gold} geometry={s.gold} />
       <mesh geometry={s.face}><meshBasicMaterial map={page.t} color="#e4e0da" /></mesh>
     </group>

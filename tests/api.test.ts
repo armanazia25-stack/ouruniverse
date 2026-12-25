@@ -173,6 +173,25 @@ test('files: arrive unchanged, and follow the rights of what they belong to', as
   }
 });
 
+test('dreams and thoughts: written without edit mode, but opening them to guests needs it', async () => {
+  const b = await admin('zangar', false), id = crypto.randomUUID(), page = { id, kind: 'dream', owner: 'shared', category: 'dream', title: 'Тау', status: 'dream' };
+  assert.equal((await b.post('items/save', { ...page, version: 0 })).status, 200);
+  assert.equal((await b.post('items/save', { ...page, version: 1, status: 'done' })).item.status, 'done');
+  assert.equal((await b.post('items/save', { ...page, version: 2, guest_visible: true })).error, 'edit_mode_off');
+  assert.equal((await b.post('items/save', { ...page, id: crypto.randomUUID(), version: 0, guest_visible: true })).error, 'edit_mode_off');
+  assert.equal((await b.post('items/trash', { id })).ok, true);
+  assert.equal((await b.post('trash/restore', { id })).status, 200);
+  assert.equal((await b.post('trash/purge', { id })).error, 'edit_mode_off');
+  const day = await make(await admin('alia', true), {});
+  assert.equal((await b.post('items/save', { id: day.item.id, version: 1, kind: 'dream', title: 'x' })).error, 'edit_mode_off', 'other things stay behind the password');
+  assert.equal((await b.post('items/save', { id: day.item.id, version: 0, kind: 'dream', owner: 'shared', title: 'x' })).error, 'edit_mode_off');
+  assert.equal((await b.post('items/trash', { id: day.item.id })).error, 'edit_mode_off');
+  await b.post('edit', { password: EDIT });
+  assert.equal((await b.post('edit/off')).editUntil, null);
+  assert.equal((await make(b, {})).error, 'edit_mode_off');
+  assert.equal((await new Browser().post('edit/off')).status, 401);
+});
+
 test('guests: see only what is open, change nothing, never the control room', async () => {
   assert.equal((await new Browser().login(GUEST)).error, 'wrong_password');
   const visitor = new Browser(); await visitor.login(MAIN);

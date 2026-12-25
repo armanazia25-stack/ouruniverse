@@ -2,16 +2,26 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { type Day, dayName, daysOf, loadDays, photo, useDays } from '../dates';
 import { T } from '../i18n';
-import { useStore } from '../store';
+import { useStore, yearNow } from '../store';
 import { explain } from '../text';
 import { uploadPhoto } from '../upload';
-import { yearOf } from '../world/place';
+import { go } from '../world/player';
 import { Dialog, onSubmit, Trouble, useTask } from './parts';
 
-/** The days of one year as a list: to read up close, and in edit mode to add and change. */
+/** The days of the year on the walls, to read up close. */
 export function Year({ editing }: { editing: boolean }) {
-  const { set, me } = useStore();
-  const [year] = useState(() => yearOf(useStore.getState().storey));
+  const { set } = useStore(), [year] = useState(() => yearNow(useStore.getState()));
+  return <Dialog title={String(year)} wide onClose={() => { if (useStore.getState().panel === 'year') set({ panel: null }); }}><Days year={year} editing={editing} /></Dialog>;
+}
+
+/** Where to go to change something. */
+export function ToCabinet({ text }: { text: string }) {
+  const admin = useStore((s) => s.me.role === 'admin');
+  return admin && <div className="line"><p className="hint">{text}</p><button type="button" className="chip" onClick={() => go('cabinet')}>{T('Кабинетке бару')}</button></div>;
+}
+
+/** The days of one year as a list; with the cabinet open, also to add and change. */
+export function Days({ year, editing }: { year: number; editing: boolean }) {
   const days = daysOf(useDays((s) => s.list), year);
   const [form, setForm] = useState<Day | 'new' | null>(null);
   const [gone, setGone] = useState<Day | null>(null);
@@ -23,7 +33,7 @@ export function Year({ editing }: { editing: boolean }) {
   const undo = (d: Day) => task.run(async () => { await api('trash/restore', { id: d.id }); await loadDays(); setGone(null); });
 
   return (
-    <Dialog title={String(year)} wide onClose={() => set({ panel: null })}>
+    <>
       {form ? <DayForm key={form === 'new' ? 'new' : form.id} day={form === 'new' ? null : form} year={year} onDone={() => setForm(null)} /> : (
         <>
           {days.length === 0 && <p className="hint">{T('Бұл жылда әзірге күн жазылмаған.')}</p>}
@@ -47,11 +57,11 @@ export function Year({ editing }: { editing: boolean }) {
           </ul>
           {gone && <div className="line"><p>{T('«{0}» алынды.', gone.title)}</p><button className="chip" disabled={task.busy} onClick={() => undo(gone)}>{T('Қайтару')}</button></div>}
           {editing && <button className="main" onClick={() => { setGone(null); setForm('new'); }}>{T('Күн қосу')}</button>}
-          {!editing && me.role === 'admin' && <div className="line"><p className="hint">{T('Күн қосу үшін алдымен өңдеуді қос.')}</p><button className="chip" onClick={() => set({ panel: 'edit' })}>{T('Өңдеуді қосу')}</button></div>}
+          {!editing && <ToCabinet text={T('Күнді басқару кабинетінде қосасың.')} />}
           <Trouble text={task.error || error} />
         </>
       )}
-    </Dialog>
+    </>
   );
 }
 

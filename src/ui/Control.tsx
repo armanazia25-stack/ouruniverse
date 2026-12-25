@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react';
 import { api, type Me, type Profile } from '../api';
 import { T } from '../i18n';
-import { useStore } from '../store';
+import { daysOf, loadDays, useDays } from '../dates';
+import { loadDreams } from '../dreams';
+import { loadFilms } from '../film';
+import { useStore, yearNow } from '../store';
 import { explain } from '../text';
 import { upload } from '../upload';
+import { TOP, yearOf } from '../world/place';
+import { FilmList } from './Cinema';
 import { Crop } from './Crop';
 import { Dialog, onSubmit, Secret, Trouble, useTask } from './parts';
 import { Speaker } from './Speaker';
+import { Days } from './Year';
 
 interface State {
   guest: { enabled: boolean };
@@ -15,28 +21,75 @@ interface State {
   storageReady: boolean;
 }
 
-const TABS = { guests: 'Қонақтар', people: 'Кейіпкерлер', music: 'Музыка', passwords: 'Парольдер' } as const;
+const TABS = { days: 'Күндер', films: 'Фильмдер', trash: 'Себет', guests: 'Қонақтар', people: 'Кейіпкерлер', music: 'Музыка', passwords: 'Парольдер' } as const;
 
 export default function Control() {
-  const { set } = useStore();
-  const [tab, setTab] = useState<keyof typeof TABS>('guests');
+  const { set } = useStore(), lock = useTask();
+  const [tab, setTab] = useState<keyof typeof TABS>('days');
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState('');
   const load = () => api<State>('admin').then((s) => { setState(s); setError(''); }, (e) => setError(explain(e)));
   useEffect(() => { load(); const t = setInterval(load, 30_000); return () => clearInterval(t); }, []);
   return (
-    <Dialog title={T('Басқару бөлмесі')} wide onClose={() => set({ panel: null })}>
-      <div className="tabs" role="group" aria-label={T('Бөлімдер')}>
+    <Dialog title={T('Басқару кабинеті')} wide onClose={() => { if (useStore.getState().panel === 'control') set({ panel: null }); }}>
+      <div className="tabs many" role="group" aria-label={T('Бөлімдер')}>
         {Object.entries(TABS).map(([id, name]) => (
           <button key={id} aria-pressed={tab === id} onClick={() => setTab(id as keyof typeof TABS)}>{T(name)}</button>
         ))}
       </div>
       <Trouble text={error} />
+      {tab === 'days' && <Museum />}
+      {tab === 'films' && <FilmList editing />}
+      {tab === 'trash' && <Trash />}
       {state && tab === 'guests' && <Guests state={state} reload={load} />}
       {state && tab === 'people' && <People storageReady={state.storageReady} />}
       {tab === 'music' && <Speaker />}
       {state && tab === 'passwords' && <Passwords reload={load} />}
+      <div className="line foot"><p className="hint">{T('Кеткенде кабинетті құлыптап кет.')}</p><button className="chip" disabled={lock.busy} onClick={() => lock.run(async () => { await api('edit/off', {}); set({ me: { ...useStore.getState().me, editUntil: null }, panel: null }); })}>{T('Кабинетті құлыптау')}</button></div>
+      <Trouble text={lock.error} />
     </Dialog>
+  );
+}
+
+/** Days of any year, without walking to the museum. */
+function Museum() {
+  const [year, setYear] = useState(() => yearNow(useStore.getState())), days = useDays((s) => s.list);
+  return (
+    <>
+      <label className="field"><span>{T('Қай жыл?')}</span>
+        <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
+          {Array.from({ length: TOP }, (_, i) => yearOf(TOP - i)).map((y) => { const n = daysOf(days, y).length; return <option key={y} value={y}>{n ? `${y} · ${T('{0} күн', n)}` : y}</option>; })}
+        </select>
+      </label>
+      <Days key={year} year={year} editing />
+    </>
+  );
+}
+
+interface Gone { id: string; kind: string; title: string; can_purge: boolean; gone_at: string }
+/** What was removed waits here for thirty days. */
+function Trash() {
+  const [list, setList] = useState<Gone[] | null>(null), [sure, setSure] = useState<string | null>(null), { busy, error, run } = useTask();
+  const load = async () => setList((await api<{ items: Gone[] }>('trash')).items);
+  useEffect(() => { run(load); }, []);
+  const after = async () => { await load(); await Promise.all([loadDays(), loadFilms(), loadDreams()]); };
+  return (
+    <>
+      <p className="hint">{T(list?.length === 0 ? 'Себет бос.' : 'Алынған заттар 30 күн сақталады.')}</p>
+      <ul className="open">
+        {list?.map((g) => (
+          <li key={g.id}><span>{g.title || T('Атаусыз')}<small>{T('{0} күннен кейін жойылады', Math.max(0, Math.ceil((Date.parse(g.gone_at) - Date.now()) / 86400_000)))}</small></span>
+            <div className="acts">
+              <button className="chip" disabled={busy} onClick={() => run(async () => { await api('trash/restore', { id: g.id }); await after(); })}>{T('Қайтару')}</button>
+              {g.can_purge && (sure === g.id
+                ? <button className="chip strong" disabled={busy} onClick={() => run(async () => { await api('trash/purge', { id: g.id }); setSure(null); await after(); })}>{T('Иә, мүлдем жою')}</button>
+                : <button className="chip" disabled={busy} onClick={() => setSure(g.id)}>{T('Мүлдем жою')}</button>)}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <Trouble text={error} />
+    </>
   );
 }
 

@@ -7,8 +7,8 @@ import { useStore } from '../store';
 import { Camera } from './Camera';
 import { Character, type Walker } from './Character';
 import { House } from './House';
-import { DOORS, roomAt, small, WAITING } from './place';
-import { home, player, walk } from './player';
+import { DOORS, READY, small, WAITING } from './place';
+import { home, walk } from './player';
 import { Studio } from './Studio';
 
 const IDS: ProfileId[] = ['alia', 'zangar'];
@@ -33,14 +33,13 @@ function Pair() {
   useFrame((_, dt) => {
     if (phase !== 'world') return;
     walk(Math.min(dt, 0.05), IDS.filter((id) => id !== mine).map((id) => walkers[id]));
-    const { storey, wide } = useStore.getState(), side = roomAt(player.at.x, player.at.z, storey > 0) !== 'cinema' || DOORS.home.open > 0;
+    const { storey, room } = useStore.getState(), away = storey > 0 || !(room === 'home' || DOORS.home.open > 0) || !READY.has('home');
     // The one who waits is at home, so seen only from there
-    for (const id of IDS) if (id !== mine) walkers[id].hidden = storey > 0 || !side;
-    if (!mine) return;
-    Object.assign(walkers[mine], { x: player.at.x, y: player.at.y, z: player.at.z, turn: player.facing, air: !player.ground, pace: Math.hypot(player.speed.x, player.speed.z), hidden: player.near || wide });
+    for (const id of IDS) if (id !== mine) walkers[id].hidden = away;
   });
 
-  return IDS.map((id) => (
+  // Inside, everyone looks through their own eyes, so one's own body is not drawn at all
+  return IDS.filter((id) => id !== mine).map((id) => (
     <Suspense key={id}>
       <Character id={id} walker={walkers[id]}
         name={phase === 'world' && id !== mine ? me.profiles?.find((p) => p.id === id)?.name : undefined} photo={avatars[id]}
@@ -49,22 +48,21 @@ function Pair() {
   ));
 }
 
-/** Draws fewer pixels when the device cannot keep up, so walking stays smooth, and more again when it can. */
+/** Draws fewer pixels when the device cannot keep up for a while, so walking stays smooth. Short hitches while a room loads do not count. */
 function Pace() {
-  const { setDpr, gl } = useThree(), seen = useRef({ frames: 0, from: 0, good: 0, drops: 0 }), most = useMemo(() => gl.getPixelRatio(), [gl]);
-  useFrame(({ clock }) => {
-    const s = seen.current, t = clock.elapsedTime;
-    if (++s.frames < 45) return;
-    const fps = s.frames / (t - s.from), now = gl.getPixelRatio(), first = !s.from;
-    s.frames = 0; s.from = t;
-    if (first || document.hidden) return;
-    if (fps < 40 && now > 0.7) { s.good = 0; s.drops++; setDpr(Math.max(0.7, now * (fps < 25 ? 0.7 : 0.85))); }
-    else if (fps > 56 && now < most && s.drops < 4 && ++s.good > 6) { s.good = 0; setDpr(Math.min(most, now * 1.12)); }
+  const { setDpr, gl } = useThree(), seen = useRef<number[]>([]), wait = useRef(0), good = useRef(0), most = useMemo(() => gl.getPixelRatio(), [gl]);
+  useFrame((_, dt) => {
+    if (document.hidden || !READY.has('hall')) return;
+    const s = seen.current; s.push(dt); if (s.length < 60) return;
+    const usual = s.sort((a, b) => a - b)[36]!, now = gl.getPixelRatio(); s.length = 0;
+    if (wait.current-- > 0) return;
+    if (usual > 1 / 38 && now > 0.8) { good.current = 0; wait.current = 1; setDpr(Math.max(0.8, now * (usual > 1 / 24 ? 0.72 : 0.86))); }
+    else if (usual < 1 / 55 && now < most && ++good.current > 8) { good.current = -30; wait.current = 1; setDpr(Math.min(most, now * 1.12)); }
   });
   return null;
 }
 
-const FILES = ['hall.glb', 'hall_light.webp', 'marble.webp', 'doors.glb', 'home.glb', 'home_light.webp', 'sofa.glb', 'velvet.glb', 'chair.glb', 'plant.glb', 'oak.webp', 'oak_n.webp', 'letters.glb', 'lamp.glb', 'boombox.glb'];
+const FILES = ['home_env.webp', 'hall_env.webp', 'cloth_n.webp', 'plaster_n.webp', 'hall.glb', 'hall_light.webp', 'marble.webp', 'doors.glb', 'home.glb', 'home_light.webp', 'sofa.glb', 'velvet.glb', 'chair.glb', 'plant.glb', 'oak.webp', 'oak_n.webp', 'letters.glb', 'lamp.glb', 'boombox.glb'];
 
 export default function Scene({ lang }: { lang: Lang }) {
   const [life, setLife] = useState(0);
@@ -74,7 +72,7 @@ export default function Scene({ lang }: { lang: Lang }) {
   useEffect(() => { const t = setTimeout(() => FILES.forEach((f) => fetch(`/world/home/${f}`).catch(() => {})), 2500); return () => clearTimeout(t); }, []);
   return (
     <Canvas key={life} onCreated={({ gl }) => {
- gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setTimeout(() => setLife((n) => n + 1), 600); }, { once: true }); }} dpr={[1, small ? 1.75 : 2]} camera={{ fov: 36, near: 0.06, far: 90, position: [0, 1.3, 4.3] }}
+ gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setTimeout(() => setLife((n) => n + 1), 600); }, { once: true }); }} dpr={[1, small ? 1.6 : 2]} camera={{ fov: 36, near: 0.06, far: 90, position: [0, 1.3, 4.3] }}
       gl={{ toneMapping: ACESFilmicToneMapping, toneMappingExposure: 0.95, powerPreference: 'high-performance' }} aria-hidden>
       {world ? <House lang={lang} /> : <Studio />}
       <Pair />

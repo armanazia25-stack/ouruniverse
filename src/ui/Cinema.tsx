@@ -6,17 +6,23 @@ import { useStore } from '../store';
 import { explain } from '../text';
 import { upload } from '../upload';
 import { Dialog, onSubmit, Trouble, useTask } from './parts';
+import { ToCabinet } from './Year';
 
-/** The list of films: to choose one, and in edit mode to add and remove. */
 export function Films({ editing }: { editing: boolean }) {
-  const { set, me } = useStore(), { list, playing } = useFilm();
+  const { set } = useStore();
+  return <Dialog title={T('Кинотеатр')} wide onClose={() => { if (useStore.getState().panel === 'films') set({ panel: null }); }}><FilmList editing={editing} onShow={() => set({ panel: null })} /></Dialog>;
+}
+
+/** The list of films: to choose one, and with the cabinet open to add and remove. */
+export function FilmList({ editing, onShow }: { editing: boolean; onShow?: () => void }) {
+  const { list, playing } = useFilm();
   const [adding, setAdding] = useState(false), [gone, setGone] = useState<Film | null>(null), [error, setError] = useState('');
   const task = useTask();
   useEffect(() => { loadFilms().catch((e) => setError(explain(e))); }, []);
   const remove = (f: Film) => task.run(async () => { await api('items/trash', { id: f.id }); if (playing?.id === f.id) stopFilm(); await loadFilms(); setGone(f); });
   const undo = (f: Film) => task.run(async () => { await api('trash/restore', { id: f.id }); await loadFilms(); setGone(null); });
   return (
-    <Dialog title={T('Кинотеатр')} wide onClose={() => set({ panel: null })}>
+    <>
       {adding ? <Add onDone={() => setAdding(false)} /> : (
         <>
           {list.length === 0 && <p className="hint">{T('Әзірге фильм қосылмаған.')}</p>}
@@ -24,7 +30,7 @@ export function Films({ editing }: { editing: boolean }) {
             {list.map((f) => (
               <li key={f.id}><span>{f.title}</span>
                 <div className="acts">
-                  <button className="chip" onClick={() => { show(f); set({ panel: null }); }}>{T('Көру')}</button>
+                  {onShow && <button className="chip" onClick={() => { show(f); onShow(); }}>{T('Көру')}</button>}
                   {editing && <button className="chip" disabled={task.busy} onClick={() => remove(f)}>{T('Алып тастау')}</button>}
                 </div>
               </li>
@@ -32,11 +38,11 @@ export function Films({ editing }: { editing: boolean }) {
           </ul>
           {gone && <div className="line"><p>{T('«{0}» алынды.', gone.title)}</p><button className="chip" disabled={task.busy} onClick={() => undo(gone)}>{T('Қайтару')}</button></div>}
           {editing && <button className="main" onClick={() => { setGone(null); setAdding(true); }}>{T('Фильм қосу')}</button>}
-          {!editing && me.role === 'admin' && <div className="line"><p className="hint">{T('Фильм қосу үшін алдымен өңдеуді қос.')}</p><button className="chip" onClick={() => set({ panel: 'edit' })}>{T('Өңдеуді қосу')}</button></div>}
+          {!editing && <ToCabinet text={T('Фильмді басқару кабинетінде қосасың.')} />}
           <Trouble text={task.error || error} />
         </>
       )}
-    </Dialog>
+    </>
   );
 }
 

@@ -1,9 +1,7 @@
-import { useLoader } from '@react-three/fiber';
+import { useLoader, useThree } from '@react-three/fiber';
 import { useMemo } from 'react';
-import {
-  Color, CubeCamera, DoubleSide, HalfFloatType, type Mesh, MeshBasicMaterial, MeshStandardMaterial, NoColorSpace, PMREMGenerator, RepeatWrapping,
-  type Scene, ShaderChunk, SRGBColorSpace, type Texture, TextureLoader, Vector2, Vector3, type WebGLRenderer, WebGLCubeRenderTarget,
-} from 'three';
+import { Color, DoubleSide, type Material, type Mesh, MeshBasicMaterial, MeshStandardMaterial, ShaderChunk, type Texture, Vector2, Vector3 } from 'three';
+import { baked, EVEN, PictureLoader, reflection, tile } from './light';
 import { useModel } from './models';
 import { ROOMS, type RoomId, small } from './place';
 
@@ -17,11 +15,11 @@ const BOOKS: Looks = { b1: { color: '#7c2a30' }, b2: { color: '#2c465e' }, b3: {
 const LOOKS: Record<RoomId, Looks> = {
   home: {
     ...BOOKS, floor: { color: '#ffffff', rough: 0.34, map: 'oak', relief: 'oak_n', bump: 0.4, shine: 0.8 }, oakdark: { color: '#9c7a62', rough: 0.42, map: 'oak', relief: 'oak_n', bump: 0.4 },
-    ceiling: { color: '#f4f1ec', rough: 0.95 }, wall: { color: '#e9dcc8', rough: 0.92, relief: 'plaster_n', bump: 0.3 }, trim: { color: '#f3f0ea', rough: 0.4 }, frame: { color: '#17181a', rough: 0.4 },
+    ceiling: { color: '#f4f1ec', rough: 0.95 }, wall: { color: '#e9dcc8', rough: 0.92, relief: 'plaster_n', bump: 0.3 }, trim: { color: '#f3f0ea', rough: 0.55 }, mould: { color: '#efe4d3', rough: 0.6 }, brass: GOLD, frame: { color: '#17181a', rough: 0.4 },
     iron: { color: '#1d1e20', rough: 0.38, metal: 0.7 }, rug: { color: '#c3ab98', rough: 1, relief: 'cloth_n', bump: 1.1 }, linen: { color: '#efe6d8', rough: 1, relief: 'cloth_n', bump: 0.8 }, marble: { color: '#dfdbd4', rough: 0.2 }, soot: { color: '#1b1816', rough: 0.95 },
   },
   hall: {
-    floor: { color: '#e9e6e3', rough: 0.05, metal: 0.22, map: 'marble', shine: 1.5 }, ceiling: { color: '#d3d1cf', rough: 0.95 }, wall: { color: '#867d76', rough: 0.62 }, mould: { color: '#80776f', rough: 0.5 }, trim: { color: '#f4f2ef', rough: 0.2, shine: 0.9 },
+    floor: { color: '#e9e6e3', rough: 0.05, metal: 0.22, map: 'marble', shine: 1.7 }, ceiling: { color: '#d3d1cf', rough: 0.95 }, wall: { color: '#867d76', rough: 0.62 }, mould: { color: '#80776f', rough: 0.5 }, trim: { color: '#f4f2ef', rough: 0.2, shine: 0.9 },
     brass: GOLD, steel: { color: '#a3977c', rough: 0.3, metal: 1, shine: 1.2 }, art: { color: '#2b272a', rough: 0.62, shine: 0.3 }, artframe: { color: '#141213', rough: 0.35 }, black: { color: '#0d0d0e', rough: 0.25 },
   },
   lift: { floor: { color: '#ffffff', rough: 0.08, map: 'marble' }, ceiling: { color: '#e4e0da', rough: 0.9 }, wood: { color: '#8d6448', rough: 0.3, map: 'oak' }, steel: { color: '#b08f5a', rough: 0.26, metal: 1, shine: 1.2 }, mirror: { color: '#c9c7c2', rough: 0.03, metal: 1, shine: 1 }, black: { color: '#0d0d0e', rough: 0.2 } },
@@ -33,40 +31,52 @@ const LOOKS: Record<RoomId, Looks> = {
     ...BOOKS, floor: { color: '#b79a84', rough: 0.3, map: 'oak', relief: 'oak_n', bump: 0.35, shine: 0.9 }, ceiling: { color: '#dcd9d5', rough: 0.95 }, wall: { color: '#4d5a61', rough: 0.7 }, mould: { color: '#49565d', rough: 0.55 }, trim: { color: '#efece7', rough: 0.3 }, brass: GOLD,
     black: { color: '#111213', rough: 0.22 }, oakdark: { color: '#94705a', rough: 0.36, map: 'oak', relief: 'oak_n', bump: 0.3 }, rug: { color: '#9a8f8b', rough: 1, relief: 'cloth_n', bump: 1 }, leather: { color: '#3d2c25', rough: 0.45 }, cone: { color: '#2a2a2d', rough: 0.6 }, iron: { color: '#1b1b1d', rough: 0.4 }, paper: { color: '#efece4', rough: 0.9 }, screen: { color: '#050506', rough: 0.15 }, screen2: { color: '#050506', rough: 0.15 },
   },
+  dream: {
+    floor: { color: '#8f7668', rough: 0.26, map: 'oak', relief: 'oak_n', bump: 0.3, shine: 1.1 }, ceiling: { color: '#232c4a', rough: 0.95 }, wall: { color: '#333d5c', rough: 0.7 }, mould: { color: '#303a58', rough: 0.6 }, trim: { color: '#f0eee9', rough: 0.5 },
+    brass: GOLD, linen: { color: '#cfc4b2', rough: 1, relief: 'cloth_n', bump: 0.9 }, paper: { color: '#f4ecdb', rough: 0.9 }, leather: { color: '#8d2c3f', rough: 0.5 }, oakdark: { color: '#94705a', rough: 0.36, map: 'oak', relief: 'oak_n', bump: 0.3 },
+    rug: { color: '#b3a6ad', rough: 1, relief: 'cloth_n', bump: 1 }, iron: { color: '#1d1e20', rough: 0.6 }, black: { color: '#15161c', rough: 0.4 },
+  },
   cinema: {
     carpet: { color: '#77191f', rough: 1, relief: 'cloth_n', bump: 1.3 }, ceiling: { color: '#343a36', rough: 0.95 }, wall: { color: '#717f77', rough: 0.85, relief: 'cloth_n', bump: 0.35 }, seam: { color: '#262725', rough: 0.9 }, drape: { color: '#232326', rough: 1 },
     black: { color: '#1a1a1b', rough: 0.4 }, stage: { color: '#3b3b3d', rough: 0.5 }, trim: { color: '#f0eee9', rough: 0.4 }, step: { color: '#ffd9a0', rough: 0.6 }, floor: { color: '#77191f', rough: 1 },
   },
 };
 /** Lamps and lit glass, brighter than white so that they sparkle in the floor. */
-const LAMPS: Record<string, [string, number]> = { glow: ['#fff1dc', 3.2], lamp: ['#ffca82', 2.6], glass: ['#efd9b4', 0.8], screen: ['#f4f2ea', 1.5] };
+const LAMPS: Record<string, [string, number]> = { glow: ['#fff1dc', 3.2], lamp: ['#ffca82', 2.6], glass: ['#efd9b4', 0.8], screen: ['#f4f2ea', 1.5], star: ['#e8ecff', 1.6], moon: ['#ffe9c4', 0.9] };
 
-const GAIN: Record<RoomId, number> = { home: 0.85, hall: 0.8, lift: 0.75, museum: 0.95, cabinet: 1.4, cinema: 2.1 };
+const GAIN: Record<RoomId, number> = { home: 0.85, hall: 0.8, lift: 0.75, museum: 0.95, cabinet: 1.4, dream: 1.3, cinema: 2.1 };
 
-export interface Room { id: RoomId; scene: ReturnType<typeof useModel>['scene']; dim: { value: number }; surfaces: MeshStandardMaterial[]; env: Texture | null }
+export interface Room { id: RoomId; scene: ReturnType<typeof useModel>['scene']; dim: { value: number }; shift: Vector3; env: Texture }
 
 export function useRoom(id: RoomId): Room {
   const { scene } = useModel(`home/${id}`);
-  const [light, oak, marble, oakN, plasterN, clothN] = useLoader(TextureLoader, [`/world/home/${id}_light.webp`, ...['oak', 'marble', 'oak_n', 'plaster_n', 'cloth_n'].map((n) => `/world/home/${n}.webp`)]) as [Texture, Texture, Texture, Texture, Texture, Texture];
+  const { gl } = useThree();
+  const [light, around, oak, marble, oakN, plasterN, clothN] = useLoader(PictureLoader, [`/world/home/${id}_light.webp`, `/world/home/${id}_env.webp`, ...['oak', 'marble', 'oak_n', 'plaster_n', 'cloth_n'].map((n) => `/world/home/${n}.webp`)]) as [ImageBitmap, ImageBitmap, ImageBitmap, ImageBitmap, ImageBitmap, ImageBitmap, ImageBitmap];
   return useMemo(() => {
-    const glow = light.clone(); glow.flipY = false; glow.channel = 1; glow.colorSpace = SRGBColorSpace; glow.anisotropy = 4; glow.needsUpdate = true;
-    const tile = (t: Texture, u: number, v = u, srgb = false) => { const c = t.clone(); c.wrapS = c.wrapT = RepeatWrapping; c.colorSpace = srgb ? SRGBColorSpace : NoColorSpace; c.anisotropy = 16; c.repeat.set(u, v); c.needsUpdate = true; return c; };
-    const maps = { oak: tile(oak, 0.5, 0.5, true), marble: tile(marble, 0.4, 0.2, true) }, reliefs = { oak_n: tile(oakN, 0.5), plaster_n: tile(plasterN, 0.7), cloth_n: tile(clothN, 4) };
+    const glow = baked(light), env = reflection(gl, around);
+    const maps = { oak: tile('oak', oak, 0.5, 0.5, true), marble: tile('marble', marble, 0.4, 0.2, true) }, reliefs = { oak_n: tile('oak_n', oakN, 0.5, 0.5, false), plaster_n: tile('plaster_n', plasterN, 0.7, 0.7, false), cloth_n: tile('cloth_n', clothN, 4, 4, false) };
     maps.marble.offset.set(0.5, 0);
-    const dim = { value: 1 }, surfaces: MeshStandardMaterial[] = [], made: Record<string, MeshStandardMaterial | MeshBasicMaterial> = {};
+    const dim = { value: 1 }, shift = new Vector3(), made: Record<string, Material> = {};
     const [x0, x1, z0, z1] = ROOMS[id].box, low = new Vector3(x0, ROOMS[id].low ?? 0, z0), high = new Vector3(x1, ROOMS[id].high, z1), eye = middle(id);
 
-    const make = (name: string): MeshStandardMaterial | MeshBasicMaterial => {
+    const make = (name: string): Material => {
       const lamp = LOOKS[id][name] ? undefined : LAMPS[name];
       if (lamp) return new MeshBasicMaterial({ color: new Color(lamp[0]).multiplyScalar(lamp[1]), side: DoubleSide });
       const l = LOOKS[id][name] ?? { color: '#888888' };
+      // Walls, ceilings and cloth hardly shine: their light is all in the baked picture, and drawing them costs almost nothing
+      if (!l.metal && (l.rough ?? 0.8) >= (small ? 0.5 : 0.6) && (small || !l.relief)) {
+        const m = new MeshBasicMaterial({ color: l.color, lightMap: glow, lightMapIntensity: Math.PI * 4 * GAIN[id], side: DoubleSide, ...(l.map && { map: maps[l.map] }) });
+        m.onBeforeCompile = (s) => { s.uniforms.uDim = dim; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDim;').replace('#include <opaque_fragment>', 'outgoingLight *= uDim;\n#include <opaque_fragment>'); };
+        m.name = name;
+        return m;
+      }
       const m = new MeshStandardMaterial({
-        color: l.color, roughness: l.rough ?? 0.8, metalness: l.metal ?? 0, lightMap: glow, lightMapIntensity: Math.PI * 4 * GAIN[id], side: DoubleSide, envMapIntensity: l.shine ?? 0.6,
-        ...(l.map && { map: maps[l.map] }), ...(l.relief && { normalMap: reliefs[l.relief], normalScale: new Vector2(l.bump ?? 0.5, l.bump ?? 0.5) }),
+        color: l.color, roughness: l.rough ?? 0.8, metalness: l.metal ?? 0, lightMap: glow, lightMapIntensity: Math.PI * 4 * GAIN[id], side: DoubleSide, envMap: env, envMapIntensity: (l.shine ?? 0.6) * EVEN,
+        ...(l.map && { map: maps[l.map] }), ...(l.relief && (!small || l.relief === 'oak_n') && { normalMap: reliefs[l.relief], normalScale: new Vector2(l.bump ?? 0.5, l.bump ?? 0.5) }),
       });
       m.onBeforeCompile = (s) => {
-        Object.assign(s.uniforms, { uDim: dim, uLow: { value: low }, uHigh: { value: high }, uEye: { value: eye } });
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoom;').replace('#include <project_vertex>', '#include <project_vertex>\nvRoom = (modelMatrix * vec4(transformed, 1.)).xyz;');
+        Object.assign(s.uniforms, { uDim: dim, uLow: { value: low }, uHigh: { value: high }, uEye: { value: eye }, uShift: { value: shift } });
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoom; uniform vec3 uShift;').replace('#include <project_vertex>', '#include <project_vertex>\nvRoom = (modelMatrix * vec4(transformed, 1.)).xyz - uShift;');
         s.fragmentShader = s.fragmentShader
           .replace('#include <common>', '#include <common>\nvarying vec3 vRoom; uniform float uDim; uniform vec3 uLow, uHigh, uEye;')
           // Reflections come from this very room, bent to its walls, so lamps and doors stand in the marble where they should
@@ -79,7 +89,7 @@ export function useRoom(id: RoomId): Room {
           .replace('#include <lights_fragment_maps>', ShaderChunk.lights_fragment_maps.replace('irradiance += getIBLIrradiance( geometryNormal );', ''))
           .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= uDim; reflectedLight.indirectSpecular *= uDim;');
       };
-      m.name = name; surfaces.push(m);
+      m.name = name;
       return m;
     };
     scene.traverse((o) => {
@@ -92,22 +102,11 @@ export function useRoom(id: RoomId): Room {
       }
       m.material = made[name] ??= make(name);
     });
-    return { id, scene, dim, surfaces, env: null };
-  }, [scene, light, oak, marble, oakN, plasterN, clothN, id]);
+    return { id, scene, dim, shift, env };
+  }, [gl, scene, light, around, oak, marble, oakN, plasterN, clothN, id]);
 }
 
-function middle(id: RoomId): Vector3 {
+export function middle(id: RoomId): Vector3 {
   const [x0, x1, z0, z1] = ROOMS[id].box;
   return id === 'cinema' ? new Vector3(6, 0.9, 7.5) : id === 'museum' ? new Vector3(0, 1.6, 4.6) : new Vector3((x0 + x1) / 2, 1.5, (z0 + z1) / 2);
-}
-
-/** One look around the finished room. It is what the shiny things and the people in it reflect. */
-export function lookAround(gl: WebGLRenderer, scene: Scene, room: Room): Texture {
-  const target = new WebGLCubeRenderTarget(small ? 256 : 512, { type: HalfFloatType }), eye = new CubeCamera(0.1, 60, target), make = new PMREMGenerator(gl);
-  eye.position.copy(middle(room.id)); eye.update(gl, scene);
-  const t = make.fromCubemap(target.texture).texture;
-  make.dispose(); target.dispose();
-  for (const m of room.surfaces) { m.envMap = t; m.needsUpdate = true; }
-  room.env = t;
-  return t;
 }

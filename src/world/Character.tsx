@@ -57,7 +57,7 @@ export function Character({ id, walker, name, photo, greeting, onPick }: Props) 
   useFrame((_, dt) => {
     const w = walker, r = root.current;
     if (!r) return;
-    r.position.set(w.x, w.y, w.z); r.rotation.y = w.turn; r.visible = !w.hidden;
+    r.position.set(w.x, w.y, w.z); r.rotation.y = w.turn; r.visible = !w.hidden; if (w.hidden) return;
     const run = Math.min(1, Math.max(0, (w.pace - 2.8) / 1.8)), go = Math.min(1, w.pace / 1.1);
     const want: Record<string, number> = { idle: 1 - go, walk: go * (1 - run), run: go * run, wave: 0 };
     if (greeting && acts.wave) { want.wave = 1; want.idle = 0; }

@@ -1,5 +1,5 @@
 import { useStore } from './store';
-import { DOORS, READY } from './world/place';
+import { DOORS, READY, yearOf } from './world/place';
 
 /** Closes the lift, goes to the storey, opens it again. Long ways take only a little longer than short ones. */
 export async function ride(to: number): Promise<void> {
@@ -14,5 +14,5 @@ export async function ride(to: number): Promise<void> {
   for (let i = 1; i <= frames; i++) { await wait(time / frames); if (!useStore.getState().riding) return; step(Math.round(from + ((to - from) * i) / frames)); }
   for (let i = 0; !READY.has(to ? 'museum' : 'hall') && i < 200; i++) await wait(100);
   await wait(250);
-  if (useStore.getState().riding) useStore.setState({ storey: to, riding: null });
+  if (useStore.getState().riding) useStore.setState({ storey: to, riding: null, ...(to && { year: yearOf(to) }) });
 }

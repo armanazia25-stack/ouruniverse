@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { api, ApiError, type Me, type ProfileId } from './api';
+import { FIRST_YEAR, type RoomId, yearOf } from './world/place';
 
 /** gate: password, choose: pick a character, world: inside the house */
 export type Phase = 'loading' | 'broken' | 'gate' | 'choose' | 'world';
@@ -9,9 +10,17 @@ interface State {
   me: Me;
   picked: ProfileId | null;
   avatars: Partial<Record<ProfileId, string>>;
-  panel: 'edit' | 'control' | 'year' | 'lift' | 'films' | null;
+  panel: 'edit' | 'control' | 'year' | 'lift' | 'films' | 'dreams' | 'rooms' | null;
   /** What can be done where the person stands. */
-  spot: 'lift' | 'year' | 'films' | 'desk' | 'speaker' | null;
+  spot: 'lift' | 'year' | 'films' | 'seat' | 'desk' | 'lock' | 'speaker' | 'dreams' | null;
+  /** The armchair the person sits in, by its number. */
+  seat: number | null;
+  /** The room the person is in. */
+  room: RoomId;
+  /** The room that is being got ready for the person who chose it. */
+  going: RoomId | null;
+  /** The year shown in the museum behind the corridor. */
+  year: number;
   /** The film fills the view. */
   wide: boolean;
   /** The storey the person is on; 0 is the corridor with the rooms. */
@@ -30,6 +39,10 @@ export const useStore = create<State>((set, get) => ({
   avatars: {},
   panel: null,
   spot: null,
+  seat: null,
+  room: 'home',
+  going: null,
+  year: FIRST_YEAR,
   wide: false,
   storey: 0,
   riding: null,
@@ -47,8 +60,12 @@ export const useStore = create<State>((set, get) => ({
     }
     return me;
   },
-  signedOut: () => set({ phase: 'gate', me: { role: 'none' }, picked: null, panel: null, spot: null, wide: false, riding: null, storey: 0, avatars: {} }),
+  signedOut: () => set({ phase: 'gate', me: { role: 'none' }, picked: null, panel: null, spot: null, seat: null, going: null, wide: false, riding: null, storey: 0, avatars: {} }),
 }));
+
+/** The year on the museum walls right now. */
+export const yearNow = (s: State) => (s.storey > 0 ? yearOf(s.storey) : s.year);
+export const isEditing = (me: Me) => !!me.editUntil && Date.parse(me.editUntil) > Date.now();
 
 export async function boot(): Promise<void> {
   const { set, refresh } = useStore.getState();
