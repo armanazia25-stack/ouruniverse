@@ -38,7 +38,9 @@ export const START = { x: -5.05, z: 6.7, yaw: 0.62 };
 /** The museum is one room in two places: behind the far end of the corridor, or right in front of the lift. */
 export const AWAY = 19.94;
 export const museumAt = (upstairs: boolean) => (upstairs ? 0 : AWAY);
-export const WAITING = { x: -6.2, z: 2 };
+/** True when a device cannot keep up even with fewer pixels: moving shadows and dust are left out then. */
+export const strain = { tired: false };
+export const WAITING = { x: -10.45, z: 2.75 };
 export const SCREEN = { x: 18.58, y: 0.825, z: 7.5, wide: 11.2, high: 4.75 };
 
 /** Where a person appears after choosing a room from the list. The cabinet is entered through its own door. */

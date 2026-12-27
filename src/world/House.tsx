@@ -13,16 +13,18 @@ import { Dreams } from './Dreams';
 import { EVEN } from './light';
 import { useModel } from './models';
 import { Museum } from './Museum';
-import { type DoorId, DOORS, FIRST_YEAR, museumAt, READY, roomAt, type RoomId, SCREEN, SEATS, small, yearOf } from './place';
+import { type DoorId, DOORS, FIRST_YEAR, museumAt, READY, roomAt, type RoomId, SCREEN, SEATS, small, strain, yearOf } from './place';
 import { player } from './player';
 import { type Room, useRoom } from './room';
+import { Beams } from './Beams';
+import { lit, noMoving, shadeMoving, shadeStill, STILL } from './sun';
 
-/** Phones get the same furniture with a simpler shine. */
+/** Phones get the same furniture with a simpler shine; only velvet keeps its own, or it would lose its colour. */
 const plain = new Map<Material, Material>();
 function simple(m: MeshPhysicalMaterial): Material {
-  if (!small || !m.isMeshPhysicalMaterial) return m;
   let p = plain.get(m);
-  if (!p) plain.set(m, (p = new MeshStandardMaterial({ name: m.name, color: m.color, map: m.map, normalMap: m.normalMap, normalScale: m.normalScale, roughness: m.roughness, roughnessMap: m.roughnessMap, metalness: m.metalness, metalnessMap: m.metalnessMap, aoMap: m.aoMap, transparent: m.transparent, opacity: m.opacity, side: m.side, alphaTest: m.alphaTest })));
+  if (!p && (!small || !m.isMeshPhysicalMaterial || m.sheen > 0)) plain.set(m, (p = lit(m)));
+  if (!p) plain.set(m, (p = lit(new MeshStandardMaterial({ name: m.name, color: m.color, map: m.map, normalMap: m.normalMap, normalScale: m.normalScale, roughness: m.roughness, roughnessMap: m.roughnessMap, metalness: m.metalness, metalnessMap: m.metalnessMap, aoMap: m.aoMap, transparent: m.transparent, opacity: m.opacity, side: m.side, alphaTest: m.alphaTest }))));
   return p;
 }
 
@@ -101,7 +103,8 @@ const Home = memo(function Home({ lang }: { lang: Lang }) {
       <Year year={FIRST_YEAR} at={[-1.2, 2.12, -4.46]} size={0.72} />
       <primitive object={hello} position={[-1.2, 1.7, -4.46]} />
       <Fire />
-      {COVE.map(([x, z, w, turn], i) => <mesh key={i} position={[x, 2.935, z]} rotation-y={turn}><planeGeometry args={[w, 0.14]} /><meshBasicMaterial color={WARM} side={DoubleSide} /></mesh>)}
+      <Beams />
+      {COVE.map(([x, z, w, turn], i) => <mesh key={i} userData={{ light: true }} position={[x, 2.935, z]} rotation-y={turn}><planeGeometry args={[w, 0.14]} /><meshBasicMaterial color={WARM} side={DoubleSide} /></mesh>)}
     </group>
   );
 });
@@ -262,6 +265,10 @@ function Shell({ id, onReady, children }: { id: RoomId; onReady: () => void; chi
       g.traverse((o) => { for (const m of [(o as Mesh).material ?? []].flat()) for (const p of PICTURES) { const t = (m as unknown as Record<string, unknown>)[p]; if (t instanceof Texture && t.image) all.add(t); } });
       for (const t of all) { if (!live) return; gl.initTexture(t); await frame(); }
       if (!live) return;
+      if (id === 'home') {
+        g.traverse((o) => { const m = o as Mesh; if (m.isMesh && !(m.material as Material).transparent && !m.userData.light) m.layers.enable(STILL); });
+        g.visible = true; shadeStill(gl, scene); g.visible = false;
+      }
       READY.add(id); onReady();
     })();
     return () => { live = false; delete groups[id]; delete looks[id]; READY.delete(id); };
@@ -292,7 +299,7 @@ function Pick() {
   return <mesh ref={ref} rotation-x={-Math.PI / 2}><planeGeometry args={[0.5, 0.5]} /><meshBasicMaterial map={glow} transparent depthWrite={false} toneMapped={false} /></mesh>;
 }
 
-const KEY: Record<RoomId, number> = { home: 0.9, hall: 0.35, lift: 0.3, museum: 0.5, cabinet: 0.3, dream: 0.3, cinema: 0.12 };
+const KEY: Record<RoomId, number> = { home: 0.5, hall: 0.35, lift: 0.3, museum: 0.5, cabinet: 0.3, dream: 0.3, cinema: 0.12 };
 const AMBIENT: Record<RoomId, number> = { home: 1.25, hall: 1.7, lift: 1.3, museum: 1.15, cabinet: 1.8, dream: 1.6, cinema: 2.4 };
 /** The living room first, then the corridor, then everything behind its doors, one after another. */
 const ORDER: RoomId[] = ['home', 'hall', 'museum', 'cinema', 'dream', 'cabinet', 'lift'];
@@ -316,7 +323,7 @@ function offer(now: RoomId): 'lift' | 'year' | 'films' | 'seat' | 'desk' | 'lock
 export function House({ lang }: { lang: Lang }) {
   const storey = useStore((s) => s.storey), music = useMusic((s) => s.on), going = useStore((s) => s.going);
   const [ready, setReady] = useState<RoomId[]>([]), [seen] = useState(() => new MeshBasicMaterial({ map: outside() })), key = useRef<Object3D & { intensity: number; color: Color }>(null), sky = useRef<Mesh>(null);
-  const last = useRef<RoomId>('home'), { scene, gl } = useThree();
+  const tick = useRef(0), last = useRef<RoomId>('home'), { scene, gl } = useThree();
   // One room at a time is being got ready; the one somebody is waiting for goes first
   const next = [...(going ? [going] : []), ...ORDER].find((id) => !ready.includes(id)), shown = (id: RoomId) => ready.includes(id) || id === next;
   const done = (id: RoomId) => () => setTimeout(() => setReady((r) => (r.includes(id) ? r : [...r, id])), id === 'home' ? 0 : 250);
@@ -336,6 +343,9 @@ export function House({ lang }: { lang: Lang }) {
     if (room) scene.environment = room.env;
     scene.environmentIntensity += (AMBIENT[now] * EVEN * (0.35 + 0.65 * dim) - scene.environmentIntensity) * ease;
     if (key.current) key.current.intensity += (KEY[now] * dim - key.current.intensity) * ease;
+    // People move, so their shadow is drawn again all the time; a phone does it on every third frame
+    if (strain.tired) { if (tick.current >= 0) { noMoving(gl); tick.current = -1; } }
+    else if (groups.home?.visible && ++tick.current % (small ? 3 : 1) === 0) shadeMoving(gl, scene);
     const spot = s.seat !== null ? 'films' : offer(now);
     if (spot !== s.spot || now !== s.room) useStore.setState({ spot, room: now });
   });

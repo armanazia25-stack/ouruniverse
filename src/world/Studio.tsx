@@ -2,6 +2,7 @@ import { useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import { BackSide, CanvasTexture, ShaderMaterial, SRGBColorSpace } from 'three';
 import { maker } from './light';
+import { small } from './place';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 /** A plain soft evening colour behind the two people, the same colour under their feet. */
@@ -29,8 +30,11 @@ export function Studio() {
   return (
     <>
       <mesh material={wall} position-y={1.1}><sphereGeometry args={[30, 48, 32]} /></mesh>
-      <directionalLight position={[2.5, 4, 4]} intensity={2.3} color="#fff0e2" />
-      <directionalLight position={[-4, 3, -3]} intensity={1.6} color="#b9c8ff" />
+      <directionalLight position={[2.6, 3.6, 3.4]} intensity={2.1} color="#ffeedd" castShadow shadow-mapSize={small ? [1024, 1024] : [2048, 2048]} shadow-normalBias={0.012} shadow-bias={-0.0004} shadow-radius={3}>
+        <orthographicCamera attach="shadow-camera" args={[-1.5, 1.5, 1.5, -1.5, 0.5, 12]} />
+      </directionalLight>
+      <mesh rotation-x={-Math.PI / 2} position-y={0.004} receiveShadow><planeGeometry args={[7, 7]} /><shadowMaterial color="#2c1a2c" opacity={0.34} transparent /></mesh>
+      <directionalLight position={[-4, 3, -3]} intensity={1.3} color="#b9c8ff" />
     </>
   );
 }

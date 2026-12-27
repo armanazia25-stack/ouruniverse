@@ -1,15 +1,19 @@
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useLoader } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
-import { type AnimationAction, AnimationMixer, CanvasTexture, type Group, type Mesh, type MeshStandardMaterial, SRGBColorSpace } from 'three';
+import { type AnimationAction, AnimationMixer, CanvasTexture, type Group, type Mesh, type Material, SRGBColorSpace, TextureLoader } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { ProfileId } from '../api';
 import { useModel } from './models';
+import { casts, dress } from './skin';
 import { shade } from './Studio';
+import { MOVING } from './sun';
 
 /** Where a person is and what they are doing. Changed every frame from outside. */
 export interface Walker { x: number; y: number; z: number; turn: number; pace: number; air: boolean; hidden: boolean }
 
-interface Props { id: ProfileId; walker: Walker; name?: string; photo?: string; greeting: boolean; onPick?: () => void }
+interface Props { id: ProfileId; walker: Walker; name?: string; photo?: string; greeting: boolean; onPick?: () => void;
+  /** Only the shadow is seen: this is the person looking. */
+  own?: boolean }
 
 /** Name, and the photo when there is one, floating above the other person. */
 function useTag(name?: string, photo?: string) {
@@ -40,16 +44,22 @@ function useTag(name?: string, photo?: string) {
   return tag.t;
 }
 
-export function Character({ id, walker, name, photo, greeting, onPick }: Props) {
-  const gltf = useModel(`people/${id}`);
+export function Character({ id, walker, name, photo, greeting, onPick, own = false }: Props) {
+  const gltf = useModel(`people/${id}`), pores = useLoader(TextureLoader, '/world/people/skin_n.webp');
   const { body, mixer, acts } = useMemo(() => {
     const body = clone(gltf.scene) as Group, mixer = new AnimationMixer(body);
-    body.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.frustumCulled = false; const mat = m.material as MeshStandardMaterial; if (mat.alphaTest > 0) { mat.alphaToCoverage = true; mat.alphaTest = 0.35; } if (/trousers/.test(mat.name)) { mat.polygonOffset = true; mat.polygonOffsetFactor = -3; mat.polygonOffsetUnits = -40; } } });
+    body.traverse((o) => {
+      const m = o as Mesh; if (!m.isMesh) return;
+      const name = (m.material as Material).name;
+      m.frustumCulled = false; dress(m, id, pores); m.castShadow = m.receiveShadow = true;
+      if (own || /Teeth|Tongue/.test(name)) m.layers.set(own && casts(name) ? MOVING : 9); // teeth are behind closed lips
+      else if (casts(name)) m.layers.enable(MOVING);
+    });
     const acts: Record<string, AnimationAction> = {};
     for (const clip of gltf.animations) { const a = mixer.clipAction(clip); a.play(); a.setEffectiveWeight(clip.name === 'idle' ? 1 : 0); acts[clip.name] = a; }
     mixer.setTime(id === 'alia' ? 0 : 1.3);
     return { body, mixer, acts };
-  }, [gltf, id]);
+  }, [gltf, id, own, pores]);
   useEffect(() => () => { mixer.stopAllAction(); }, [mixer]);
   const root = useRef<Group>(null), weight = useRef<Record<string, number>>({ idle: 1 });
   const tag = useTag(name, photo);
@@ -75,8 +85,8 @@ export function Character({ id, walker, name, photo, greeting, onPick }: Props) 
     <group ref={root} onClick={onPick && ((e) => { e.stopPropagation(); onPick(); })}
       onPointerOver={onPick && (() => { document.body.style.cursor = 'pointer'; })} onPointerOut={onPick && (() => { document.body.style.cursor = ''; })}>
       <primitive object={body} />
-      <mesh rotation-x={-Math.PI / 2} position-y={0.024} renderOrder={1}><planeGeometry args={[0.86, 0.86]} /><meshBasicMaterial map={shade()} transparent depthWrite={false} toneMapped={false} /></mesh>
-      {name && <sprite position-y={photo ? 2.14 : 1.98} scale={[0.9, 0.45, 1]}><spriteMaterial map={tag} transparent depthWrite={false} fog={false} toneMapped={false} /></sprite>}
+      {!own && <mesh rotation-x={-Math.PI / 2} position-y={0.024} renderOrder={1}><planeGeometry args={[0.86, 0.86]} /><meshBasicMaterial map={shade()} transparent depthWrite={false} toneMapped={false} /></mesh>}
+      {name && <sprite position-y={photo ? 2.2 : 2.06} scale={[0.9, 0.45, 1]}><spriteMaterial map={tag} transparent depthWrite={false} fog={false} toneMapped={false} /></sprite>}
     </group>
   );
 }

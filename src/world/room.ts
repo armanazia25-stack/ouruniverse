@@ -1,9 +1,10 @@
 import { useLoader, useThree } from '@react-three/fiber';
 import { useMemo } from 'react';
-import { Color, DoubleSide, type Material, type Mesh, MeshBasicMaterial, MeshStandardMaterial, ShaderChunk, type Texture, Vector2, Vector3 } from 'three';
+import { Color, DoubleSide, type Material, type Mesh, MeshBasicMaterial, MeshStandardMaterial, ShaderChunk, type Texture, Vector2, Vector3, type WebGLProgramParametersWithUniforms } from 'three';
 import { baked, EVEN, PictureLoader, reflection, tile } from './light';
 import { useModel } from './models';
 import { ROOMS, type RoomId, small } from './place';
+import { lit } from './sun';
 
 type Look = { color: string; rough?: number; metal?: number; map?: 'oak' | 'marble'; relief?: 'oak_n' | 'plaster_n' | 'cloth_n'; bump?: number; shine?: number };
 export type Looks = Record<string, Look>;
@@ -16,7 +17,7 @@ const LOOKS: Record<RoomId, Looks> = {
   home: {
     ...BOOKS, floor: { color: '#ffffff', rough: 0.34, map: 'oak', relief: 'oak_n', bump: 0.4, shine: 0.8 }, oakdark: { color: '#9c7a62', rough: 0.42, map: 'oak', relief: 'oak_n', bump: 0.4 },
     ceiling: { color: '#f4f1ec', rough: 0.95 }, wall: { color: '#e9dcc8', rough: 0.92, relief: 'plaster_n', bump: 0.3 }, trim: { color: '#f3f0ea', rough: 0.55 }, mould: { color: '#efe4d3', rough: 0.6 }, brass: GOLD, frame: { color: '#17181a', rough: 0.4 },
-    iron: { color: '#1d1e20', rough: 0.38, metal: 0.7 }, rug: { color: '#c3ab98', rough: 1, relief: 'cloth_n', bump: 1.1 }, linen: { color: '#efe6d8', rough: 1, relief: 'cloth_n', bump: 0.8 }, marble: { color: '#dfdbd4', rough: 0.2 }, soot: { color: '#1b1816', rough: 0.95 },
+    iron: { color: '#1d1e20', rough: 0.38, metal: 0.7 }, rug: { color: '#c3ab98', rough: 1, relief: 'cloth_n', bump: 1.1 }, linen: { color: '#efe6d8', rough: 1, relief: 'cloth_n', bump: 0.8 }, marble: { color: '#efebe5', rough: 0.2, map: 'marble' }, soot: { color: '#1b1816', rough: 0.95 }, brick: { color: '#6b4a3c', rough: 0.95 }, paper: { color: '#efe6d3', rough: 0.95 }, rugline: { color: '#8a6660', rough: 1 },
   },
   hall: {
     floor: { color: '#e9e6e3', rough: 0.05, metal: 0.22, map: 'marble', shine: 1.7 }, ceiling: { color: '#d3d1cf', rough: 0.95 }, wall: { color: '#867d76', rough: 0.62 }, mould: { color: '#80776f', rough: 0.5 }, trim: { color: '#f4f2ef', rough: 0.2, shine: 0.9 },
@@ -59,23 +60,31 @@ export function useRoom(id: RoomId): Room {
     const dim = { value: 1 }, shift = new Vector3(), made: Record<string, Material> = {};
     const [x0, x1, z0, z1] = ROOMS[id].box, low = new Vector3(x0, ROOMS[id].low ?? 0, z0), high = new Vector3(x1, ROOMS[id].high, z1), eye = middle(id);
 
+    /** Weave, grain and plaster also darken and lighten the surface itself, so they are seen in soft light and on phones too. */
+    const grain = (s: WebGLProgramParametersWithUniforms, l: Look) => {
+      if (!l.relief || (small && l.relief === 'plaster_n')) return;
+      const t = reliefs[l.relief]; s.uniforms.uGrain = { value: t };
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGrain;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvGrain = uv * vec2(${t.repeat.x.toFixed(2)}, ${t.repeat.y.toFixed(2)});`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGrain; uniform sampler2D uGrain;')
+        .replace('#include <map_fragment>', `#include <map_fragment>\n{ vec2 g = texture2D(uGrain, vGrain).xy * 2. - 1.; diffuseColor.rgb *= clamp(1. + (g.x * .7 + g.y) * ${{ cloth_n: 0.75, oak_n: 0.3, plaster_n: 0.07 }[l.relief].toFixed(2)}, .55, 1.4); }`);
+    };
     const make = (name: string): Material => {
       const lamp = LOOKS[id][name] ? undefined : LAMPS[name];
       if (lamp) return new MeshBasicMaterial({ color: new Color(lamp[0]).multiplyScalar(lamp[1]), side: DoubleSide });
       const l = LOOKS[id][name] ?? { color: '#888888' };
       // Walls, ceilings and cloth hardly shine: their light is all in the baked picture, and drawing them costs almost nothing
-      if (!l.metal && (l.rough ?? 0.8) >= (small ? 0.5 : 0.6) && (small || !l.relief)) {
+      if (!l.metal && (l.rough ?? 0.8) >= (small ? 0.5 : 0.6) && (small || !l.relief || l.rough! > 0.9)) {
         const m = new MeshBasicMaterial({ color: l.color, lightMap: glow, lightMapIntensity: Math.PI * 4 * GAIN[id], side: DoubleSide, ...(l.map && { map: maps[l.map] }) });
-        m.onBeforeCompile = (s) => { s.uniforms.uDim = dim; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDim;').replace('#include <opaque_fragment>', 'outgoingLight *= uDim;\n#include <opaque_fragment>'); };
-        m.name = name;
-        return m;
+        m.onBeforeCompile = (s) => { grain(s, l); s.uniforms.uDim = dim; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDim;').replace('#include <opaque_fragment>', 'outgoingLight *= uDim;\n#include <opaque_fragment>'); };
+        m.customProgramCacheKey = () => `wall${l.relief ?? ''}`; m.name = name;
+        return id === 'home' ? lit(m, 'flat', name === 'linen' ? 0.4 : 0) : m;
       }
       const m = new MeshStandardMaterial({
         color: l.color, roughness: l.rough ?? 0.8, metalness: l.metal ?? 0, lightMap: glow, lightMapIntensity: Math.PI * 4 * GAIN[id], side: DoubleSide, envMap: env, envMapIntensity: (l.shine ?? 0.6) * EVEN,
         ...(l.map && { map: maps[l.map] }), ...(l.relief && (!small || l.relief === 'oak_n') && { normalMap: reliefs[l.relief], normalScale: new Vector2(l.bump ?? 0.5, l.bump ?? 0.5) }),
       });
       m.onBeforeCompile = (s) => {
-        Object.assign(s.uniforms, { uDim: dim, uLow: { value: low }, uHigh: { value: high }, uEye: { value: eye }, uShift: { value: shift } });
+        grain(s, l); Object.assign(s.uniforms, { uDim: dim, uLow: { value: low }, uHigh: { value: high }, uEye: { value: eye }, uShift: { value: shift } });
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoom; uniform vec3 uShift;').replace('#include <project_vertex>', '#include <project_vertex>\nvRoom = (modelMatrix * vec4(transformed, 1.)).xyz - uShift;');
         s.fragmentShader = s.fragmentShader
           .replace('#include <common>', '#include <common>\nvarying vec3 vRoom; uniform float uDim; uniform vec3 uLow, uHigh, uEye;')
@@ -89,8 +98,8 @@ export function useRoom(id: RoomId): Room {
           .replace('#include <lights_fragment_maps>', ShaderChunk.lights_fragment_maps.replace('irradiance += getIBLIrradiance( geometryNormal );', ''))
           .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= uDim; reflectedLight.indirectSpecular *= uDim;');
       };
-      m.name = name;
-      return m;
+      m.customProgramCacheKey = () => `room${l.relief ?? ''}`; m.name = name;
+      return id === 'home' ? lit(m) : m;
     };
     scene.traverse((o) => {
       const m = o as Mesh; if (!m.isMesh) return;

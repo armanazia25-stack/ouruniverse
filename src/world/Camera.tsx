@@ -61,6 +61,7 @@ export function Camera() {
       const k = calm || fresh ? 1 : 1 - Math.exp(-2.6 * dt);
       cam.position.lerp(to, k); aim.current.lerp(at, k);
     }
+    if (import.meta.env.DEV) { const l = (window as { __look?: number[] }).__look; if (l) { cam.position.set(l[0]!, l[1]!, l[2]!); aim.current.set(l[3]!, l[4]!, l[5]!); } }
     cam.lookAt(aim.current);
     const f = MathUtils.lerp(cam.fov, fov, calm || fresh ? 1 : 1 - Math.exp(-6 * dt));
     if (Math.abs(f - cam.fov) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
